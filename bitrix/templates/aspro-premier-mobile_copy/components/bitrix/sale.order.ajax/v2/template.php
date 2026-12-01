@@ -576,8 +576,10 @@ else
 		<div class="dnk-checkout-sms">
 			<p class="dnk-checkout-sms__text" data-role="text"></p>
 			<input class="form-control" type="text" data-role="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
-			<button type="button" class="btn btn-default" data-role="confirm"></button>
-			<button type="button" class="btn btn-default" data-role="resend"></button>
+			<div class="dnk-checkout-sms__actions">
+				<button type="button" class="btn btn-lg btn-default" data-role="confirm"></button>
+				<button type="button" class="btn btn-lg btn-default btn-secondary-black" data-role="resend"></button>
+			</div>
 			<div class="dnk-checkout-sms__error" data-role="error"></div>
 		</div>
 	</template>
