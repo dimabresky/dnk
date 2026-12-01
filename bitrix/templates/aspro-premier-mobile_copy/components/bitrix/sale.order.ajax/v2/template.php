@@ -342,6 +342,7 @@ elseif ($arParams['DISABLE_BASKET_REDIRECT'] === 'Y' && $arResult['SHOW_EMPTY_BA
 else
 {
 	Main\UI\Extension::load('phone_auth');
+	Main\UI\Extension::load('dnk.checkout.phone');
 
 	$hideDelivery = empty($arResult['DELIVERY']);
 	?>
@@ -571,8 +572,18 @@ else
 	$signedParams = $signer->sign(base64_encode(serialize($arParams)), 'sale.order.ajax');
 	$messages = Loc::loadLanguageFile(__FILE__);
 	?>
+	<template id="dnk-checkout-sms">
+		<div class="dnk-checkout-sms">
+			<p class="dnk-checkout-sms__text" data-role="text"></p>
+			<input class="form-control" type="text" data-role="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
+			<button type="button" class="btn btn-default" data-role="confirm"></button>
+			<button type="button" class="btn btn-default" data-role="resend"></button>
+			<div class="dnk-checkout-sms__error" data-role="error"></div>
+		</div>
+	</template>
 	<script>
 		window.DNK_HIDDEN_AGREEMENT_IDS = <?=CUtil::PhpToJSObject($dnkHiddenAgreementIds)?>;
+		window.DNK_CHECKOUT_PHONE_AUTH = <?= \Dnk\PhpInterface\PhoneSmsAuth::isEnabled() ? 'true' : 'false' ?>;
 		window.DNK_USER_ID = <?= (int)(is_object($USER) && $USER->IsAuthorized() ? $USER->GetID() : 0) ?>;
 		BX.message(<?=CUtil::PhpToJSObject($messages)?>);
 		BX.Sale.OrderAjaxComponent.init({
@@ -613,6 +624,11 @@ else
 			propsBlockId: 'bx-soa-properties',
 			totalBlockId: 'bx-soa-total'
 		});
+		if (window.DNKCheckoutPhoneConfirm) {
+			DNKCheckoutPhoneConfirm.attach(BX.Sale.OrderAjaxComponent);
+		} else {
+			window.DNKCheckoutPhoneConfirmQueue = BX.Sale.OrderAjaxComponent;
+		}
 	</script>
 	<script>
 		<?

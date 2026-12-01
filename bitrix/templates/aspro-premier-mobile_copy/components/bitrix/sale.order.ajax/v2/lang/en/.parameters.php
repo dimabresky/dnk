@@ -11,6 +11,7 @@ $MESS["DELIVERY_PARENT_NAMES"] = "Show parent delivery name";
 $MESS["ALLOW_USER_PROFILES"] = "Allow the use of customer profiles";
 $MESS["HIDE_ORDER_DESCRIPTION"] = "Hide order comments field";
 $MESS["ALLOW_NEW_PROFILE"] = "Allow multiple customer profiles";
+$MESS["CONFIRM_PHONE_BY_SMS"] = "Confirm the phone by SMS when a guest places an order";
 $MESS["SHOW_STORES_IMAGES"] = "Show images of warehouses in the pick-up point selection window";
 $MESS["SKIP_USELESS_BLOCK"] = "Skip steps with one item to select";
 $MESS["BASKET_POSITION"] = "Product list location";

@@ -5,8 +5,9 @@ use Dnk\PhpInterface\BasketBonusEvents;
 use Dnk\PhpInterface\BasketBonusService;
 use Dnk\PhpInterface\BonusAccrualEvents;
 use Dnk\PhpInterface\BonusDisplayEvents;
-use Dnk\PhpInterface\CertificateBuyPhoneAuth;
+use Dnk\PhpInterface\PhoneSmsAuth;
 use Dnk\PhpInterface\CheckoutOrderPropEvents;
+use Dnk\PhpInterface\CheckoutPhoneConfirmEvents;
 use Dnk\PhpInterface\CheckoutPickupEvents;
 use Dnk\PhpInterface\CertificateRequestStatus;
 use Dnk\PhpInterface\BonusBalanceQueueAgent;
@@ -68,8 +69,9 @@ Loader::registerAutoLoadClasses(null, [
     Utils::class => $classesPath . '/Utils.php',
     BasketBonusService::class => $classesPath . '/BasketBonusService.php',
     BasketBonusEvents::class => $classesPath . '/BasketBonusEvents.php',
-    CertificateBuyPhoneAuth::class => $classesPath . '/CertificateBuyPhoneAuth.php',
+    PhoneSmsAuth::class => $classesPath . '/PhoneSmsAuth.php',
     CheckoutOrderPropEvents::class => $classesPath . '/CheckoutOrderPropEvents.php',
+    CheckoutPhoneConfirmEvents::class => $classesPath . '/CheckoutPhoneConfirmEvents.php',
     CheckoutPickupEvents::class => $classesPath . '/CheckoutPickupEvents.php',
     CertificateRequestStatus::class => $classesPath . '/CertificateRequestStatus.php',
     BonusAccrualEvents::class => $classesPath . '/BonusAccrualEvents.php',

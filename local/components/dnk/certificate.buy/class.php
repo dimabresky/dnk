@@ -13,7 +13,7 @@ use Bitrix\Main\Controller\PhoneAuth as MainPhoneAuthController;
 use Bitrix\Main\Localization\Loc;
 use Bitrix\Main\Loader;
 use Bitrix\Main\UserTable;
-use Dnk\PhpInterface\CertificateBuyPhoneAuth;
+use Dnk\PhpInterface\PhoneSmsAuth;
 use Dnk\PhpInterface\CertificateRequestStatus;
 use Dnk\PhpInterface\UserConsentService;
 use Dnk\PhpInterface\Utils;
@@ -180,7 +180,7 @@ class DnkCertificateBuyComponent extends CBitrixComponent implements Controllera
 
         $this->arResult['YANDEX_MAP_API_KEY'] = (string)Option::get('fileman', 'yandex_map_api_key', '');
 
-        $this->arResult['PHONE_AUTH_ENABLED'] = CertificateBuyPhoneAuth::isEnabled();
+        $this->arResult['PHONE_AUTH_ENABLED'] = PhoneSmsAuth::isEnabled();
         $this->arResult['USER_CONSENT_ID'] = $this->resolveOrderConsentAgreementId();
         $this->arResult['REGISTRATION_CONSENT_OPTION'] = 'AGREEMENT_REGISTRATION';
         $this->arResult['PHONE_CODE_RESEND_INTERVAL'] = (int)\CUser::PHONE_CODE_RESEND_INTERVAL;
@@ -265,7 +265,7 @@ class DnkCertificateBuyComponent extends CBitrixComponent implements Controllera
             return ['success' => false, 'errors' => [GetMessage('DNK_CERT_BUY_ERR_ALREADY_AUTH')]];
         }
 
-        if (!CertificateBuyPhoneAuth::isEnabled()) {
+        if (!PhoneSmsAuth::isEnabled()) {
             return ['success' => false, 'errors' => [GetMessage('DNK_CERT_BUY_ERR_PHONE_AUTH_OFF')]];
         }
 
@@ -282,7 +282,7 @@ class DnkCertificateBuyComponent extends CBitrixComponent implements Controllera
             return ['success' => false, 'errors' => [GetMessage('DNK_CERT_BUY_ERR_ORDER_CONSENT')]];
         }
 
-        $lookup = CertificateBuyPhoneAuth::resolveUserIdByPhone($contactPhone);
+        $lookup = PhoneSmsAuth::resolveUserIdByPhone($contactPhone);
         if (!($lookup['ok'] ?? false)) {
             if (!empty($lookup['ambiguous'])) {
                 return ['success' => false, 'errors' => [GetMessage('DNK_CERT_BUY_ERR_PHONE_AMBIGUOUS')]];
@@ -293,24 +293,24 @@ class DnkCertificateBuyComponent extends CBitrixComponent implements Controllera
 
         $userId = $lookup['userId'] ?? null;
         if ($userId !== null && (int)$userId > 0) {
-            if (CertificateBuyPhoneAuth::isUserActive((int)$userId)) {
-                $smsResult = CertificateBuyPhoneAuth::sendLoginCode((int)$userId);
-                $scenario = CertificateBuyPhoneAuth::SCENARIO_LOGIN;
+            if (PhoneSmsAuth::isUserActive((int)$userId)) {
+                $smsResult = PhoneSmsAuth::sendLoginCode((int)$userId);
+                $scenario = PhoneSmsAuth::SCENARIO_LOGIN;
             } else {
                 if (!$this->isRegistrationConsentAccepted($httpRequest)) {
                     return ['success' => false, 'errors' => [GetMessage('DNK_CERT_BUY_ERR_REG_CONSENT')]];
                 }
 
-                $smsResult = CertificateBuyPhoneAuth::sendRegistrationCode((int)$userId);
-                $scenario = CertificateBuyPhoneAuth::SCENARIO_REGISTER;
+                $smsResult = PhoneSmsAuth::sendRegistrationCode((int)$userId);
+                $scenario = PhoneSmsAuth::SCENARIO_REGISTER;
             }
         } else {
             if (!$this->isRegistrationConsentAccepted($httpRequest)) {
                 return ['success' => false, 'errors' => [GetMessage('DNK_CERT_BUY_ERR_REG_CONSENT')]];
             }
 
-            $smsResult = CertificateBuyPhoneAuth::registerAndSendCode($contactPhone, $contactName);
-            $scenario = CertificateBuyPhoneAuth::SCENARIO_REGISTER;
+            $smsResult = PhoneSmsAuth::registerAndSendCode($contactPhone, $contactName);
+            $scenario = PhoneSmsAuth::SCENARIO_REGISTER;
         }
 
         if (!($smsResult['ok'] ?? false)) {
@@ -341,7 +341,7 @@ class DnkCertificateBuyComponent extends CBitrixComponent implements Controllera
             return ['success' => false, 'errors' => [GetMessage('DNK_CERT_BUY_ERR_ALREADY_AUTH')]];
         }
 
-        if (!CertificateBuyPhoneAuth::isEnabled()) {
+        if (!PhoneSmsAuth::isEnabled()) {
             return ['success' => false, 'errors' => [GetMessage('DNK_CERT_BUY_ERR_PHONE_AUTH_OFF')]];
         }
 
@@ -361,14 +361,14 @@ class DnkCertificateBuyComponent extends CBitrixComponent implements Controllera
             $smsTemplate = 'SMS_USER_CONFIRM_NUMBER';
         }
         $scenario = $smsTemplate === 'SMS_USER_AUTH_CODE'
-            ? CertificateBuyPhoneAuth::SCENARIO_LOGIN
-            : CertificateBuyPhoneAuth::SCENARIO_REGISTER;
+            ? PhoneSmsAuth::SCENARIO_LOGIN
+            : PhoneSmsAuth::SCENARIO_REGISTER;
 
         $signedPhone = trim((string)($signedDataPayload['phoneNumber'] ?? ''));
         if ($signedPhone === '') {
             return ['success' => false, 'errors' => [GetMessage('DNK_CERT_BUY_ERR_SMS_VERIFY')]];
         }
-        $verifyPhone = CertificateBuyPhoneAuth::normalizePhone($signedPhone);
+        $verifyPhone = PhoneSmsAuth::normalizePhone($signedPhone);
 
         $decodedResult = $this->decodeSubmitPayloadFromRequest();
         if (empty($decodedResult['ok'])) {
@@ -378,7 +378,7 @@ class DnkCertificateBuyComponent extends CBitrixComponent implements Controllera
         $decoded = (array)$decodedResult['payload'];
         $contactPhone = trim((string)($decoded['contactPhone'] ?? ''));
         if ($contactPhone !== '') {
-            $payloadPhone = CertificateBuyPhoneAuth::normalizePhone($contactPhone);
+            $payloadPhone = PhoneSmsAuth::normalizePhone($contactPhone);
             if ($payloadPhone !== $verifyPhone) {
                 return ['success' => false, 'errors' => [GetMessage('DNK_CERT_BUY_ERR_SMS_VERIFY')]];
             }
@@ -388,7 +388,7 @@ class DnkCertificateBuyComponent extends CBitrixComponent implements Controllera
         }
 
         $decoded['contactPhone'] = $verifyPhone;
-        $authResult = CertificateBuyPhoneAuth::verifyAndAuthorize($verifyPhone, $smsCode, $scenario);
+        $authResult = PhoneSmsAuth::verifyAndAuthorize($verifyPhone, $smsCode, $scenario);
         if (!($authResult['ok'] ?? false)) {
             return ['success' => false, 'errors' => [GetMessage('DNK_CERT_BUY_ERR_SMS_VERIFY')]];
         }
@@ -837,7 +837,7 @@ class DnkCertificateBuyComponent extends CBitrixComponent implements Controllera
             );
         }
 
-        if ($scenario === CertificateBuyPhoneAuth::SCENARIO_REGISTER) {
+        if ($scenario === PhoneSmsAuth::SCENARIO_REGISTER) {
             $regAgreementId = UserConsentService::resolveAgreementIdByOption('AGREEMENT_REGISTRATION');
             if ($regAgreementId !== null && $regAgreementId > 0 && $this->isRegistrationConsentAccepted($request)) {
                 UserConsentService::acceptConsent(
