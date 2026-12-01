@@ -14,9 +14,9 @@ use Bitrix\Main\UserTable;
 use CUser;
 
 /**
- * SMS-авторизация и регистрация по телефону для оформления заявки на сертификаты.
+ * SMS-код для входа и регистрации по телефону.
  */
-final class CertificateBuyPhoneAuth
+final class PhoneSmsAuth
 {
     public const SCENARIO_LOGIN = 'login';
     public const SCENARIO_REGISTER = 'register';

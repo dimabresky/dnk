@@ -129,7 +129,7 @@ final class CheckoutPhoneConfirmEvents
 
         return is_array($params)
             && (string)($params['CONFIRM_PHONE_BY_SMS'] ?? 'N') === 'Y'
-            && CertificateBuyPhoneAuth::isEnabled();
+            && PhoneSmsAuth::isEnabled();
     }
 
     /**
@@ -378,7 +378,7 @@ final class CheckoutPhoneConfirmEvents
             }
 
             try {
-                return CertificateBuyPhoneAuth::normalizePhone($text);
+                return PhoneSmsAuth::normalizePhone($text);
             } catch (\Throwable) {
                 return '';
             }

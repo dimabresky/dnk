@@ -14,7 +14,7 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_be
 
 use Bitrix\Main\Context;
 use Bitrix\Main\Localization\Loc;
-use Dnk\PhpInterface\CertificateBuyPhoneAuth;
+use Dnk\PhpInterface\PhoneSmsAuth;
 use Dnk\PhpInterface\CheckoutPhoneConfirmEvents;
 use Dnk\PhpInterface\UserAddEvents;
 
@@ -47,7 +47,7 @@ $request = Context::getCurrent()->getRequest();
 $action = (string)$request->getPost('action');
 $phone = trim((string)$request->getPost('phone'));
 try {
-    $normalized = CertificateBuyPhoneAuth::normalizePhone($phone);
+    $normalized = PhoneSmsAuth::normalizePhone($phone);
 } catch (\Throwable) {
     $normalized = '';
 }
@@ -68,7 +68,7 @@ if (is_object($USER) && $USER->IsAuthorized()) {
     return;
 }
 
-if (!CertificateBuyPhoneAuth::isEnabled()) {
+if (!PhoneSmsAuth::isEnabled()) {
     $respond(['success' => false, 'error' => 'Подтверждение по SMS сейчас недоступно.']);
     return;
 }
@@ -79,7 +79,7 @@ if ($action === 'send') {
         return;
     }
 
-    $lookup = CertificateBuyPhoneAuth::resolveUserIdByPhone($phone);
+    $lookup = PhoneSmsAuth::resolveUserIdByPhone($phone);
     if (!($lookup['ok'] ?? false)) {
         $respond([
             'success' => false,
@@ -92,15 +92,15 @@ if ($action === 'send') {
 
     $userId = (int)($lookup['userId'] ?? 0);
     if ($userId > 0) {
-        $scenario = CertificateBuyPhoneAuth::isUserActive($userId)
-            ? CertificateBuyPhoneAuth::SCENARIO_LOGIN
-            : CertificateBuyPhoneAuth::SCENARIO_REGISTER;
-        $smsResult = $scenario === CertificateBuyPhoneAuth::SCENARIO_LOGIN
-            ? CertificateBuyPhoneAuth::sendLoginCode($userId)
-            : CertificateBuyPhoneAuth::sendRegistrationCode($userId);
+        $scenario = PhoneSmsAuth::isUserActive($userId)
+            ? PhoneSmsAuth::SCENARIO_LOGIN
+            : PhoneSmsAuth::SCENARIO_REGISTER;
+        $smsResult = $scenario === PhoneSmsAuth::SCENARIO_LOGIN
+            ? PhoneSmsAuth::sendLoginCode($userId)
+            : PhoneSmsAuth::sendRegistrationCode($userId);
     } else {
-        $scenario = CertificateBuyPhoneAuth::SCENARIO_REGISTER;
-        $smsResult = CertificateBuyPhoneAuth::registerAndSendCode(
+        $scenario = PhoneSmsAuth::SCENARIO_REGISTER;
+        $smsResult = PhoneSmsAuth::registerAndSendCode(
             $phone,
             trim(strip_tags((string)$request->getPost('name'))),
             false
@@ -150,14 +150,14 @@ if ($action === 'confirm') {
         return;
     }
 
-    $authResult = CertificateBuyPhoneAuth::verifyAndAuthorize($normalized, $code, $pending['scenario']);
+    $authResult = PhoneSmsAuth::verifyAndAuthorize($normalized, $code, $pending['scenario']);
     if (!($authResult['ok'] ?? false)) {
         $respond(['success' => false, 'error' => 'Неверный или просроченный код.']);
         return;
     }
 
     $userId = (int)($authResult['userId'] ?? 0);
-    $registration = $pending['scenario'] === CertificateBuyPhoneAuth::SCENARIO_REGISTER;
+    $registration = $pending['scenario'] === PhoneSmsAuth::SCENARIO_REGISTER;
     CheckoutPhoneConfirmEvents::persistShownConsents($userId, $registration);
     if ($registration && $userId > 0) {
         UserAddEvents::onAfterUserRegister(['USER_ID' => $userId, 'ID' => $userId]);
