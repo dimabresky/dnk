@@ -76,6 +76,7 @@ $MESS['DNK_CHECKOUT_SMS_TITLE'] = 'Phone confirmation';
 $MESS['DNK_CHECKOUT_SMS_TEXT'] = 'Enter the SMS code to place the order.';
 $MESS['DNK_CHECKOUT_SMS_CODE'] = 'SMS code';
 $MESS['DNK_CHECKOUT_SMS_RESEND'] = 'Send the code again';
+$MESS['DNK_CHECKOUT_SMS_CONFIRM'] = 'Confirm';
 $MESS['DNK_CHECKOUT_SMS_NEED_PHONE'] = 'Enter a phone number.';
 $MESS['DNK_CHECKOUT_SMS_SEND_FAIL'] = 'Could not send the SMS. Try again.';
 $MESS['DNK_CHECKOUT_SMS_CODE_INVALID'] = 'The code is invalid or expired.';

@@ -76,6 +76,7 @@ $MESS['DNK_CHECKOUT_SMS_TITLE'] = 'Подтверждение телефона';
 $MESS['DNK_CHECKOUT_SMS_TEXT'] = 'Введите код из SMS, чтобы оформить заказ.';
 $MESS['DNK_CHECKOUT_SMS_CODE'] = 'Код из SMS';
 $MESS['DNK_CHECKOUT_SMS_RESEND'] = 'Отправить код повторно';
+$MESS['DNK_CHECKOUT_SMS_CONFIRM'] = 'Подтвердить';
 $MESS['DNK_CHECKOUT_SMS_NEED_PHONE'] = 'Укажите номер телефона.';
 $MESS['DNK_CHECKOUT_SMS_SEND_FAIL'] = 'Не удалось отправить SMS. Попробуйте ещё раз.';
 $MESS['DNK_CHECKOUT_SMS_CODE_INVALID'] = 'Неверный или просроченный код.';

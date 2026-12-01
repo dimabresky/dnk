@@ -319,8 +319,6 @@ $this->addExternalCss('/bitrix/css/main/bootstrap.css');
 $APPLICATION->SetAdditionalCSS('/bitrix/css/main/themes/'.$arParams['TEMPLATE_THEME'].'/style.css', true);
 $APPLICATION->SetAdditionalCSS($templateFolder.'/style.css', true);
 $this->addExternalJs($templateFolder.'/order_ajax.js');
-$this->addExternalJs('/local/js/checkout_phone_confirm.js');
-$this->addExternalCss('/local/js/checkout_phone_confirm.css');
 \Bitrix\Sale\PropertyValueCollection::initJs();
 $this->addExternalJs($templateFolder.'/script.js');
 $this->addExternalJs($templateFolder.'/scripts/order.js');
@@ -344,6 +342,7 @@ elseif ($arParams['DISABLE_BASKET_REDIRECT'] === 'Y' && $arResult['SHOW_EMPTY_BA
 else
 {
 	Main\UI\Extension::load('phone_auth');
+	Main\UI\Extension::load('dnk.checkout.phone');
 
 	$hideDelivery = empty($arResult['DELIVERY']);
 	?>
@@ -573,6 +572,15 @@ else
 	$signedParams = $signer->sign(base64_encode(serialize($arParams)), 'sale.order.ajax');
 	$messages = Loc::loadLanguageFile(__FILE__);
 	?>
+	<template id="dnk-checkout-sms">
+		<div class="dnk-checkout-sms">
+			<p class="dnk-checkout-sms__text" data-role="text"></p>
+			<input class="form-control" type="text" data-role="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
+			<button type="button" class="btn btn-default" data-role="confirm"></button>
+			<button type="button" class="btn btn-default" data-role="resend"></button>
+			<div class="dnk-checkout-sms__error" data-role="error"></div>
+		</div>
+	</template>
 	<script>
 		window.DNK_HIDDEN_AGREEMENT_IDS = <?=CUtil::PhpToJSObject($dnkHiddenAgreementIds)?>;
 		window.DNK_CHECKOUT_PHONE_AUTH = <?= \Dnk\PhpInterface\CertificateBuyPhoneAuth::isEnabled() ? 'true' : 'false' ?>;
