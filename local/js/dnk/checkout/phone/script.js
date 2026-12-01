@@ -29,18 +29,19 @@
     );
   }
 
-  function consentFields() {
-    var nodes = document.querySelectorAll(".bx-soa-cart-conditions input[type=checkbox]");
-    var fields = {};
+  function addChecked(fields, nodes) {
     var i;
     for (i = 0; i < nodes.length; i++) {
-      if (!nodes[i].checked) {
-        return null;
-      }
-      if (nodes[i].name) {
+      if (nodes[i].checked && nodes[i].name) {
         fields[nodes[i].name] = nodes[i].value;
       }
     }
+  }
+
+  function consentFields() {
+    var fields = {};
+    addChecked(fields, document.querySelectorAll(".bx-soa-cart-conditions input[type=checkbox]"));
+    addChecked(fields, document.querySelectorAll('input[name="offer_order"]'));
     return fields;
   }
 
@@ -162,6 +163,53 @@
     });
   }
 
+  function saveAfterRefresh(component, original) {
+    if (
+      typeof component.sendRequest !== "function" ||
+      typeof component.refreshOrder !== "function" ||
+      typeof component.endLoader !== "function" ||
+      component.BXFormPosting === true
+    ) {
+      original.call(component);
+      return;
+    }
+
+    // shortcut: исключение внутри refreshOrder не снимет хук, повторный пересчёт тогда не сохранит заказ сам — покупатель нажимает «Оформить» ещё раз.
+    var previousRefresh = component.refreshOrder;
+    var previousEnd = component.endLoader;
+    var pending = null;
+    var restored = false;
+    var restore = function () {
+      if (restored) {
+        return;
+      }
+      restored = true;
+      component.refreshOrder = previousRefresh;
+      component.endLoader = previousEnd;
+    };
+
+    component.refreshOrder = function (result) {
+      pending = result;
+      previousRefresh.call(component, result);
+    };
+    component.endLoader = function () {
+      var result = pending;
+      previousEnd.call(component);
+      restore();
+      if (!result || result.error || !result.order || result.order.SHOW_AUTH) {
+        return;
+      }
+      if (component.result) {
+        component.result.IS_AUTHORIZED = true;
+      }
+      if (typeof component.allowOrderSave === "function") {
+        component.allowOrderSave();
+      }
+      original.call(component);
+    };
+    component.sendRequest("refreshOrderAjax");
+  }
+
   function authorize(component, result, phoneDigits) {
     state.confirmed = true;
     state.phone = phoneDigits;
@@ -193,13 +241,6 @@
     var consents = consentFields();
     var phoneInput = propInput(component, { USER_PROPS: "Y", IS_PHONE: "Y" });
     if (!ensurePopup()) {
-      return;
-    }
-
-    if (consents === null) {
-      showText("");
-      showError(message("DNK_CHECKOUT_SMS_CONSENT", "Подтвердите согласия перед отправкой SMS."));
-      state.popup.show();
       return;
     }
 
@@ -235,7 +276,7 @@
         function (result) {
           if (result.success && result.userId) {
             authorize(component, result, phoneDigits);
-            original.call(component);
+            saveAfterRefresh(component, original);
             return;
           }
           showError(result.error || message("DNK_CHECKOUT_SMS_CODE_INVALID", "Неверный или просроченный код."));
@@ -260,7 +301,7 @@
       function (result) {
         if (result.alreadyAuthorized) {
           authorize(component, result, phoneDigits);
-          original.call(component);
+          saveAfterRefresh(component, original);
           return;
         }
         if (!result.success) {

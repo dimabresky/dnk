@@ -57,6 +57,27 @@ final class CheckoutPhoneConfirmEvents
     }
 
     /**
+     * Без подписи нельзя отличить выключенную галочку от вырезанного параметра.
+     * Неподписанный saveOrderAjax при живой SMS-авторизации отклоняем.
+     * Чужой заказ (не saveOrderAjax) без подписи не трогаем.
+     */
+    public static function smsRequired(
+        bool $phoneAuthEnabled,
+        bool $signedParamsPresent,
+        bool $flagOn,
+        bool $isSaveRequest
+    ): bool {
+        if (!$phoneAuthEnabled) {
+            return false;
+        }
+        if (!$signedParamsPresent) {
+            return $isSaveRequest;
+        }
+
+        return $flagOn;
+    }
+
+    /**
      * @param array<string, mixed> $fields
      */
     public static function onBeforeUserAdd(array &$fields): bool
@@ -127,9 +148,12 @@ final class CheckoutPhoneConfirmEvents
     {
         $params = self::componentParams();
 
-        return is_array($params)
-            && (string)($params['CONFIRM_PHONE_BY_SMS'] ?? 'N') === 'Y'
-            && PhoneSmsAuth::isEnabled();
+        return self::smsRequired(
+            PhoneSmsAuth::isEnabled(),
+            is_array($params),
+            is_array($params) && (string)($params['CONFIRM_PHONE_BY_SMS'] ?? 'N') === 'Y',
+            self::isSaveOrderRequest()
+        );
     }
 
     /**
@@ -430,6 +454,21 @@ if (PHP_SAPI === 'cli' && isset($_SERVER['argv'][0]) && realpath((string)$_SERVE
     }
     if (CheckoutPhoneConfirmEvents::shouldRejectUnconfirmedOrder(false, false, '', '')) {
         $fail('disabled flag must not reject the order');
+    }
+    if (CheckoutPhoneConfirmEvents::smsRequired(false, false, false, true)) {
+        $fail('disabled phone auth must not require sms');
+    }
+    if (!CheckoutPhoneConfirmEvents::smsRequired(true, false, false, true)) {
+        $fail('unsigned save must require sms');
+    }
+    if (CheckoutPhoneConfirmEvents::smsRequired(true, false, false, false)) {
+        $fail('unsigned non-save must not require sms');
+    }
+    if (CheckoutPhoneConfirmEvents::smsRequired(true, true, false, true)) {
+        $fail('signed flag off must not require sms');
+    }
+    if (!CheckoutPhoneConfirmEvents::smsRequired(true, true, true, true)) {
+        $fail('signed flag on must require sms');
     }
 
     fwrite(STDOUT, "ok\n");
