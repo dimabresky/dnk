@@ -319,6 +319,8 @@ $this->addExternalCss('/bitrix/css/main/bootstrap.css');
 $APPLICATION->SetAdditionalCSS('/bitrix/css/main/themes/'.$arParams['TEMPLATE_THEME'].'/style.css', true);
 $APPLICATION->SetAdditionalCSS($templateFolder.'/style.css', true);
 $this->addExternalJs($templateFolder.'/order_ajax.js');
+$this->addExternalJs('/local/js/checkout_phone_confirm.js');
+$this->addExternalCss('/local/js/checkout_phone_confirm.css');
 \Bitrix\Sale\PropertyValueCollection::initJs();
 $this->addExternalJs($templateFolder.'/script.js');
 $this->addExternalJs($templateFolder.'/scripts/order.js');
@@ -613,6 +615,11 @@ else
 			propsBlockId: 'bx-soa-properties',
 			totalBlockId: 'bx-soa-total'
 		});
+		if (window.DNKCheckoutPhoneConfirm) {
+			DNKCheckoutPhoneConfirm.attach(BX.Sale.OrderAjaxComponent);
+		} else {
+			window.DNKCheckoutPhoneConfirmQueue = BX.Sale.OrderAjaxComponent;
+		}
 	</script>
 	<script>
 		<?

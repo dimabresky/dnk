@@ -72,6 +72,13 @@ $MESS['STOF_REG_REQUEST'] = 'Please register';
 $MESS['STOF_PHONE'] = 'Phone number';
 $MESS['STOF_REG_SMS_REQUEST'] = 'An SMS with a confirmation code has been sent to your number';
 $MESS['STOF_SMS_CODE'] = 'SMS confirmation code';
+$MESS['DNK_CHECKOUT_SMS_TITLE'] = 'Phone confirmation';
+$MESS['DNK_CHECKOUT_SMS_TEXT'] = 'Enter the SMS code to place the order.';
+$MESS['DNK_CHECKOUT_SMS_CODE'] = 'SMS code';
+$MESS['DNK_CHECKOUT_SMS_RESEND'] = 'Send the code again';
+$MESS['DNK_CHECKOUT_SMS_NEED_PHONE'] = 'Enter a phone number.';
+$MESS['DNK_CHECKOUT_SMS_SEND_FAIL'] = 'Could not send the SMS. Try again.';
+$MESS['DNK_CHECKOUT_SMS_CODE_INVALID'] = 'The code is invalid or expired.';
 $MESS['STOF_SEND'] = 'Send';
 $MESS['STOF_REG_HINT'] = 'If you are new to the site and want us to remember you and save all your orders,
 fill out the registration form.';

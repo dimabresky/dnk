@@ -72,6 +72,13 @@ $MESS['STOF_REG_REQUEST'] = 'Пожалуйста, зарегистрируйт�
 $MESS['STOF_PHONE'] = 'Номер телефона';
 $MESS['STOF_REG_SMS_REQUEST'] = 'На ваш номер было выслано СМС с кодом подтверждения';
 $MESS['STOF_SMS_CODE'] = 'Код подтверждения из СМС';
+$MESS['DNK_CHECKOUT_SMS_TITLE'] = 'Подтверждение телефона';
+$MESS['DNK_CHECKOUT_SMS_TEXT'] = 'Введите код из SMS, чтобы оформить заказ.';
+$MESS['DNK_CHECKOUT_SMS_CODE'] = 'Код из SMS';
+$MESS['DNK_CHECKOUT_SMS_RESEND'] = 'Отправить код повторно';
+$MESS['DNK_CHECKOUT_SMS_NEED_PHONE'] = 'Укажите номер телефона.';
+$MESS['DNK_CHECKOUT_SMS_SEND_FAIL'] = 'Не удалось отправить SMS. Попробуйте ещё раз.';
+$MESS['DNK_CHECKOUT_SMS_CODE_INVALID'] = 'Неверный или просроченный код.';
 $MESS['STOF_SEND'] = 'Отправить';
 $MESS['STOF_REG_HINT'] = 'Если вы впервые на сайте, и хотите, чтобы мы вас помнили, и все ваши заказы сохранялись,
 заполните регистрационную форму.';

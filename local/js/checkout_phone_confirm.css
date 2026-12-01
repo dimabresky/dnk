@@ -1,0 +1,31 @@
+.dnk-checkout-sms {
+  margin-top: 8px;
+}
+
+.dnk-checkout-sms__title {
+  font-weight: 600;
+}
+
+.dnk-checkout-sms__text {
+  margin: 4px 0 0;
+}
+
+.dnk-checkout-sms__row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.dnk-checkout-sms__row .form-control {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dnk-checkout-sms__error {
+  margin-top: 6px;
+  color: #e00000;
+}
+
+.dnk-checkout-sms__error:empty {
+  display: none;
+}
