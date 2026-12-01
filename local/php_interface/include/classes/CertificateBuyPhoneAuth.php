@@ -226,7 +226,7 @@ final class CertificateBuyPhoneAuth
      *     registerMessage?: string
      * }
      */
-    public static function registerAndSendCode(string $phone, string $name): array
+    public static function registerAndSendCode(string $phone, string $name, bool $enqueueRegister = true): array
     {
         $normalized = self::normalizePhone($phone);
         if ($normalized === '') {
@@ -272,8 +272,10 @@ final class CertificateBuyPhoneAuth
             return ['ok' => false, 'error' => 'register_failed'];
         }
 
-        $registerFields = ['USER_ID' => $userId, 'ID' => $userId];
-        UserAddEvents::onAfterUserRegister($registerFields);
+        if ($enqueueRegister) {
+            $registerFields = ['USER_ID' => $userId, 'ID' => $userId];
+            UserAddEvents::onAfterUserRegister($registerFields);
+        }
 
         $smsResult = self::sendRegistrationCode($userId);
         if (!($smsResult['ok'] ?? false)) {

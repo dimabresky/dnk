@@ -79,6 +79,7 @@ $MESS['DNK_CHECKOUT_SMS_RESEND'] = 'Send the code again';
 $MESS['DNK_CHECKOUT_SMS_NEED_PHONE'] = 'Enter a phone number.';
 $MESS['DNK_CHECKOUT_SMS_SEND_FAIL'] = 'Could not send the SMS. Try again.';
 $MESS['DNK_CHECKOUT_SMS_CODE_INVALID'] = 'The code is invalid or expired.';
+$MESS['DNK_CHECKOUT_SMS_CONSENT'] = 'Accept the agreements before the SMS is sent.';
 $MESS['STOF_SEND'] = 'Send';
 $MESS['STOF_REG_HINT'] = 'If you are new to the site and want us to remember you and save all your orders,
 fill out the registration form.';

@@ -575,6 +575,7 @@ else
 	?>
 	<script>
 		window.DNK_HIDDEN_AGREEMENT_IDS = <?=CUtil::PhpToJSObject($dnkHiddenAgreementIds)?>;
+		window.DNK_CHECKOUT_PHONE_AUTH = <?= \Dnk\PhpInterface\CertificateBuyPhoneAuth::isEnabled() ? 'true' : 'false' ?>;
 		window.DNK_USER_ID = <?= (int)(is_object($USER) && $USER->IsAuthorized() ? $USER->GetID() : 0) ?>;
 		BX.message(<?=CUtil::PhpToJSObject($messages)?>);
 		BX.Sale.OrderAjaxComponent.init({

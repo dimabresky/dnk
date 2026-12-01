@@ -19,7 +19,27 @@
   }
 
   function enabled(component) {
-    return component && component.params && component.params.CONFIRM_PHONE_BY_SMS === "Y";
+    return (
+      component &&
+      component.params &&
+      component.params.CONFIRM_PHONE_BY_SMS === "Y" &&
+      window.DNK_CHECKOUT_PHONE_AUTH === true
+    );
+  }
+
+  function consentFields() {
+    var nodes = document.querySelectorAll(".bx-soa-cart-conditions input[type=checkbox]");
+    var fields = {};
+    var i;
+    for (i = 0; i < nodes.length; i++) {
+      if (!nodes[i].checked) {
+        return null;
+      }
+      if (nodes[i].name) {
+        fields[nodes[i].name] = nodes[i].value;
+      }
+    }
+    return fields;
   }
 
   function propInput(component, filter) {
@@ -136,7 +156,14 @@
       return original.call(component);
     }
 
+    var consents = consentFields();
     var phoneInput = propInput(component, { USER_PROPS: "Y", IS_PHONE: "Y" });
+    if (consents === null) {
+      if (phoneInput) {
+        showError(ensureBlock(phoneInput), message("DNK_CHECKOUT_SMS_CONSENT", "Подтвердите согласия перед отправкой SMS."));
+      }
+      return;
+    }
     var phone = phoneInput ? phoneInput.value.trim() : "";
     var phoneDigits = digits(phone);
     if (!phoneInput || phoneDigits.length < 9) {
@@ -165,13 +192,19 @@
       showError(block, "");
       post(
         component,
-        { action: "confirm", phone: phone, code: code },
+        Object.assign({ action: "confirm", phone: phone, code: code }, consents),
         function (result) {
-          if (result.success) {
+          if (result.success && result.userId) {
             state.confirmed = true;
             state.phone = phoneDigits;
-            if (result.userId) {
-              window.DNK_USER_ID = result.userId;
+            window.DNK_USER_ID = result.userId;
+            if (component.result) {
+              component.result.IS_AUTHORIZED = true;
+            }
+            var form = BX("bx-soa-order-form");
+            var sessidInput = form && form.querySelector("input[name=sessid]");
+            if (sessidInput && result.sessid) {
+              sessidInput.value = result.sessid;
             }
             original.call(component);
             return;
@@ -189,11 +222,17 @@
     showError(block, "");
     post(
       component,
-      { action: "send", phone: phone, name: payerInput ? payerInput.value.trim() : "" },
+      Object.assign(
+        { action: "send", phone: phone, name: payerInput ? payerInput.value.trim() : "" },
+        consents
+      ),
       function (result) {
         if (result.alreadyAuthorized) {
           state.confirmed = true;
           state.phone = phoneDigits;
+          if (component.result) {
+            component.result.IS_AUTHORIZED = true;
+          }
           original.call(component);
           return;
         }

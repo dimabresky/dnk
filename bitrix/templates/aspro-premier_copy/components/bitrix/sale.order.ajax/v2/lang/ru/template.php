@@ -79,6 +79,7 @@ $MESS['DNK_CHECKOUT_SMS_RESEND'] = 'Отправить код повторно';
 $MESS['DNK_CHECKOUT_SMS_NEED_PHONE'] = 'Укажите номер телефона.';
 $MESS['DNK_CHECKOUT_SMS_SEND_FAIL'] = 'Не удалось отправить SMS. Попробуйте ещё раз.';
 $MESS['DNK_CHECKOUT_SMS_CODE_INVALID'] = 'Неверный или просроченный код.';
+$MESS['DNK_CHECKOUT_SMS_CONSENT'] = 'Подтвердите согласия перед отправкой SMS.';
 $MESS['STOF_SEND'] = 'Отправить';
 $MESS['STOF_REG_HINT'] = 'Если вы впервые на сайте, и хотите, чтобы мы вас помнили, и все ваши заказы сохранялись,
 заполните регистрационную форму.';

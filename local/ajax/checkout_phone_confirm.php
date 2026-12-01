@@ -13,9 +13,10 @@ define('DisableEventsCheck', true);
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_before.php';
 
 use Bitrix\Main\Context;
+use Bitrix\Main\Localization\Loc;
 use Dnk\PhpInterface\CertificateBuyPhoneAuth;
 use Dnk\PhpInterface\CheckoutPhoneConfirmEvents;
-use Dnk\PhpInterface\UserConsentService;
+use Dnk\PhpInterface\UserAddEvents;
 
 header('Content-Type: application/json; charset=UTF-8');
 
@@ -23,7 +24,13 @@ header('Content-Type: application/json; charset=UTF-8');
  * @param array<string, mixed> $payload
  */
 $respond = static function (array $payload): void {
+    CheckoutPhoneConfirmEvents::saveSession();
     echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+};
+
+$consentError = static function () use ($respond): void {
+    Loc::loadMessages(dirname(__DIR__) . '/php_interface/include/classes/CheckoutPhoneConfirmEvents.php');
+    $respond(['success' => false, 'error' => (string)Loc::getMessage('DNK_CHECKOUT_SMS_CONSENT')]);
 };
 
 if (!check_bitrix_sessid()) {
@@ -67,6 +74,11 @@ if (!CertificateBuyPhoneAuth::isEnabled()) {
 }
 
 if ($action === 'send') {
+    if (!CheckoutPhoneConfirmEvents::shownConsentsAccepted()) {
+        $consentError();
+        return;
+    }
+
     $lookup = CertificateBuyPhoneAuth::resolveUserIdByPhone($phone);
     if (!($lookup['ok'] ?? false)) {
         $respond([
@@ -90,7 +102,8 @@ if ($action === 'send') {
         $scenario = CertificateBuyPhoneAuth::SCENARIO_REGISTER;
         $smsResult = CertificateBuyPhoneAuth::registerAndSendCode(
             $phone,
-            trim(strip_tags((string)$request->getPost('name')))
+            trim(strip_tags((string)$request->getPost('name'))),
+            false
         );
     }
 
@@ -120,6 +133,11 @@ if ($action === 'send') {
 }
 
 if ($action === 'confirm') {
+    if (!CheckoutPhoneConfirmEvents::shownConsentsAccepted()) {
+        $consentError();
+        return;
+    }
+
     $pending = CheckoutPhoneConfirmEvents::pending();
     if ($pending === null || $pending['phone'] !== $normalized) {
         $respond(['success' => false, 'error' => 'Сначала запросите код для этого номера.']);
@@ -139,17 +157,16 @@ if ($action === 'confirm') {
     }
 
     $userId = (int)($authResult['userId'] ?? 0);
-    if ($pending['scenario'] === CertificateBuyPhoneAuth::SCENARIO_REGISTER && $userId > 0) {
-        $agreementId = UserConsentService::resolveAgreementIdByOption('AGREEMENT_REGISTRATION');
-        if ($agreementId !== null && $agreementId > 0) {
-            UserConsentService::acceptConsent($userId, $agreementId, UserConsentService::ORIGINATOR_ACCEPT);
-        }
+    $registration = $pending['scenario'] === CertificateBuyPhoneAuth::SCENARIO_REGISTER;
+    CheckoutPhoneConfirmEvents::persistShownConsents($userId, $registration);
+    if ($registration && $userId > 0) {
+        UserAddEvents::onAfterUserRegister(['USER_ID' => $userId, 'ID' => $userId]);
     }
 
     CheckoutPhoneConfirmEvents::rememberConfirmed($normalized);
     CheckoutPhoneConfirmEvents::clearPending();
 
-    $respond(['success' => true, 'userId' => $userId]);
+    $respond(['success' => true, 'userId' => $userId, 'sessid' => bitrix_sessid()]);
     return;
 }
 

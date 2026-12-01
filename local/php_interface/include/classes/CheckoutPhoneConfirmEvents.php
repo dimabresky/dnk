@@ -127,7 +127,74 @@ final class CheckoutPhoneConfirmEvents
     {
         $params = self::componentParams();
 
-        return is_array($params) && (string)($params['CONFIRM_PHONE_BY_SMS'] ?? 'N') === 'Y';
+        return is_array($params)
+            && (string)($params['CONFIRM_PHONE_BY_SMS'] ?? 'N') === 'Y'
+            && CertificateBuyPhoneAuth::isEnabled();
+    }
+
+    /**
+     * Согласия, которые чекаут показывает гостю. Отдельного чекбокса регистрации на странице нет.
+     */
+    public static function shownConsentsAccepted(): bool
+    {
+        $context = Context::getCurrent();
+        if ($context === null) {
+            return false;
+        }
+
+        $request = $context->getRequest();
+        foreach (self::shownAgreementIds() as $agreementId) {
+            if (!self::agreementPosted($request, $agreementId)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static function persistShownConsents(int $userId, bool $registration): void
+    {
+        if ($userId <= 0) {
+            return;
+        }
+
+        $context = Context::getCurrent();
+        if ($context === null) {
+            return;
+        }
+
+        $request = $context->getRequest();
+        foreach (self::shownAgreementIds() as $agreementId) {
+            if (!self::agreementPosted($request, $agreementId)) {
+                continue;
+            }
+
+            UserConsentService::acceptConsent($userId, $agreementId, UserConsentService::ORIGINATOR_ORDER);
+        }
+
+        if (!$registration) {
+            return;
+        }
+
+        $registrationAgreementId = UserConsentService::resolveAgreementIdByOption('AGREEMENT_REGISTRATION');
+        if ($registrationAgreementId === null || $registrationAgreementId <= 0) {
+            return;
+        }
+        if (!self::agreementPosted($request, $registrationAgreementId)) {
+            return;
+        }
+
+        UserConsentService::acceptConsent(
+            $userId,
+            $registrationAgreementId,
+            UserConsentService::ORIGINATOR_ACCEPT
+        );
+    }
+
+    public static function saveSession(): void
+    {
+        $session = self::session();
+        $session->save();
     }
 
     public static function confirmedPhone(): string
@@ -243,6 +310,50 @@ final class CheckoutPhoneConfirmEvents
         global $USER;
 
         return is_object($USER) && method_exists($USER, 'IsAuthorized') && $USER->IsAuthorized();
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function shownAgreementIds(): array
+    {
+        if (!class_exists(\TSolution::class)) {
+            return [];
+        }
+
+        $ids = [];
+        if (\TSolution::GetFrontParametrValue('SHOW_LICENCE') === 'Y') {
+            $ids[] = (int)\TSolution::getAgreementIdByOption('AGREEMENT_ORDER');
+        }
+        if (\TSolution::GetFrontParametrValue('SHOW_OFFER') === 'Y') {
+            $ids[] = (int)\TSolution::getFrontParametrValue('OFFER_AGREEMENT');
+        }
+        if (\TSolution::GetFrontParametrValue('SHOW_THIRD_PARTIES') === 'Y') {
+            $ids[] = (int)\TSolution::getFrontParametrValue('THIRD_PARTIES_AGREEMENT');
+        }
+
+        $unique = [];
+        foreach ($ids as $agreementId) {
+            if ($agreementId > 0) {
+                $unique[$agreementId] = $agreementId;
+            }
+        }
+
+        return array_values($unique);
+    }
+
+    private static function agreementPosted(\Bitrix\Main\HttpRequest $request, int $agreementId): bool
+    {
+        if ($agreementId <= 0) {
+            return true;
+        }
+        if (UserConsentService::isAgreementAcceptedInRequest($request, $agreementId)) {
+            return true;
+        }
+
+        $offer = $request->getPost('offer_order');
+
+        return !is_array($offer) && (int)$offer === $agreementId;
     }
 
     private static function orderPhone(Order $order): string
