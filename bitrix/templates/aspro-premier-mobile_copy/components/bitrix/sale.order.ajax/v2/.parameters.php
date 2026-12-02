@@ -215,6 +215,12 @@ $arTemplateParameters = array(
 		"HIDDEN" => $arCurrentValues['ALLOW_USER_PROFILES'] !== 'Y' ? 'Y' : 'N',
 		"PARENT" => "BASE"
 	),
+	"CONFIRM_PHONE_BY_SMS" => array(
+		"NAME" => GetMessage("CONFIRM_PHONE_BY_SMS"),
+		"TYPE" => "CHECKBOX",
+		"DEFAULT" => "N",
+		"PARENT" => "BASE"
+	),
 	"SHOW_COUPONS" => array(
 		"NAME" => GetMessage("SHOW_COUPONS"),
 		"TYPE" => "CHECKBOX",

@@ -1,0 +1,38 @@
+#dnk-checkout-sms-popup.popup-window,
+#dnk-checkout-sms-popup .popup-window-content {
+  background: var(--light2_bg_black, #fff);
+}
+
+#dnk-checkout-sms-popup.popup-window {
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.dnk-checkout-sms__text {
+  margin: 0 0 8px;
+}
+
+.dnk-checkout-sms__text:empty {
+  display: none;
+}
+
+.dnk-checkout-sms .form-control {
+  width: 100%;
+}
+
+.dnk-checkout-sms__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.dnk-checkout-sms__error {
+  margin-top: 6px;
+  color: #e00000;
+}
+
+.dnk-checkout-sms__error:empty {
+  display: none;
+}

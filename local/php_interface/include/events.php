@@ -3,6 +3,7 @@
 use Bitrix\Main\EventManager;
 use Dnk\PhpInterface\BasketBonusEvents;
 use Dnk\PhpInterface\CheckoutOrderPropEvents;
+use Dnk\PhpInterface\CheckoutPhoneConfirmEvents;
 use Dnk\PhpInterface\CheckoutPickupEvents;
 use Dnk\PhpInterface\BonusAccrualEvents;
 use Dnk\PhpInterface\BonusDisplayEvents;
@@ -30,6 +31,24 @@ EventManager::getInstance()->addEventHandler(
     'sale',
     'OnSaleOrderBeforeSaved',
     [OrderFioEvents::class, 'onSaleOrderBeforeSaved']
+);
+
+EventManager::getInstance()->addEventHandler(
+    'sale',
+    'OnSaleOrderBeforeSaved',
+    [CheckoutPhoneConfirmEvents::class, 'onSaleOrderBeforeSaved']
+);
+
+EventManager::getInstance()->addEventHandler(
+    'sale',
+    'OnSaleOrderSaved',
+    [CheckoutPhoneConfirmEvents::class, 'onSaleOrderSaved']
+);
+
+EventManager::getInstance()->addEventHandlerCompatible(
+    'main',
+    'OnBeforeUserAdd',
+    [CheckoutPhoneConfirmEvents::class, 'onBeforeUserAdd']
 );
 
 EventManager::getInstance()->addEventHandler(
