@@ -21,6 +21,7 @@ use Dnk\PhpInterface\ImshopAvailabilityEvents;
 use Dnk\PhpInterface\ImshopBasketEvents;
 use Dnk\PhpInterface\ImshopPickupEvents;
 use Dnk\PhpInterface\ImshopOtpEvents;
+use Dnk\PhpInterface\ImshopPaymentEvents;
 use Dnk\PhpInterface\ImshopUserEvents;
 use Dnk\PhpInterface\ReviewBonusEvents;
 use Dnk\PhpInterface\UserConsentEvents;
@@ -298,6 +299,18 @@ EventManager::getInstance()->addEventHandler(
     'bx.imshop.integration',
     'onOtpRegistrationDataBuild',
     [ImshopOtpEvents::class, 'onOtpRegistrationDataBuild']
+);
+
+EventManager::getInstance()->addEventHandler(
+    'bx.imshop.integration',
+    'onPaymentCreate',
+    [ImshopPaymentEvents::class, 'onPaymentCreate']
+);
+
+EventManager::getInstance()->addEventHandler(
+    'bx.imshop.integration',
+    'onPaymentCapture',
+    [ImshopPaymentEvents::class, 'onPaymentCapture']
 );
 
 if (
