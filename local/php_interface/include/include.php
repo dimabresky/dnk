@@ -51,6 +51,9 @@ use Dnk\PhpInterface\ImshopAvailabilityEvents;
 use Dnk\PhpInterface\ImshopBasketEvents;
 use Dnk\PhpInterface\ImshopPickupEvents;
 use Dnk\PhpInterface\ImshopOtpEvents;
+use Dnk\PhpInterface\ImshopPaymentEvents;
+use Dnk\PhpInterface\ImshopOplatiPayment;
+use Dnk\PhpInterface\BePaidAcquiring;
 use Dnk\PhpInterface\ImshopUserEvents;
 use Dnk\PhpInterface\ImshopPostalPickup;
 use Dnk\PhpInterface\ReviewBonusEvents;
@@ -118,6 +121,9 @@ Loader::registerAutoLoadClasses(null, [
     ImshopBasketEvents::class => $classesPath . '/ImshopBasketEvents.php',
     ImshopPickupEvents::class => $classesPath . '/ImshopPickupEvents.php',
     ImshopOtpEvents::class => $classesPath . '/ImshopOtpEvents.php',
+    ImshopPaymentEvents::class => $classesPath . '/ImshopPaymentEvents.php',
+    ImshopOplatiPayment::class => $classesPath . '/ImshopOplatiPayment.php',
+    BePaidAcquiring::class => $classesPath . '/BePaidAcquiring.php',
     ImshopUserEvents::class => $classesPath . '/ImshopUserEvents.php',
     ReviewBonusEvents::class => $classesPath . '/ReviewBonusEvents.php',
     ReviewBonusQueueTable::class => $classesPath . '/ReviewBonusQueueTable.php',
