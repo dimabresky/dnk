@@ -48,7 +48,7 @@ final class ImshopPaymentEvents
         }
 
         if ($action === 'oplati') {
-            return self::result((new ImshopOplatiPayment())->capture($payment, $service, $paymentId));
+            return self::result((new ImshopOplatiPayment())->capture($payment, $paymentId));
         }
 
         if ($action === 'bepaid' && (string) $service->getField('PS_MODE') === 'checkout') {

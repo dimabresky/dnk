@@ -8,7 +8,6 @@ use Bitrix\Main\Config\Option;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Main\Web\HttpClient;
 use Bitrix\Main\Web\Json;
-use Bitrix\Sale\BusinessValue;
 use Bitrix\Sale\Order;
 use Bitrix\Sale\Payment;
 use Bitrix\Sale\PaySystem\BaseServiceHandler;
@@ -55,8 +54,12 @@ final class ImshopOplatiPayment
 
         $existingId = trim((string) $current->getField('PS_INVOICE_ID'));
         $storedUrl = trim((string) $current->getField(self::URL_FIELD));
-        if ($existingId !== '' && !$this->isDeclined($current) && $this->isOplatiUrl($storedUrl)) {
-            return $this->created($existingId, $storedUrl);
+        if ($existingId !== '' && !$this->isDeclined($current)) {
+            if ($this->isOplatiUrl($storedUrl)) {
+                return $this->created($existingId, $storedUrl);
+            }
+
+            return $this->failure('Платёжная система не вернула ссылку на оплату');
         }
 
         $initResult = $service->initiatePay($current, null, BaseServiceHandler::STRING);
@@ -82,7 +85,7 @@ final class ImshopOplatiPayment
     /**
      * @return array<string, mixed>
      */
-    public function capture(Payment $payment, PaySystemService $service, string $paymentId): array
+    public function capture(Payment $payment, string $paymentId): array
     {
         $remote = $this->fetchStatus($paymentId);
         if ($remote === null) {
@@ -95,7 +98,7 @@ final class ImshopOplatiPayment
         }
 
         if ($status === 1) {
-            return $this->applyPaid($payment, $service, $paymentId, $remote['sum']);
+            return $this->applyPaid($payment, $paymentId, $remote['sum']);
         }
 
         if ($status >= 2 && $status <= 5) {
@@ -158,12 +161,7 @@ final class ImshopOplatiPayment
     /**
      * @return array<string, mixed>
      */
-    private function applyPaid(
-        Payment $payment,
-        PaySystemService $service,
-        string $paymentId,
-        float $sum,
-    ): array {
+    private function applyPaid(Payment $payment, string $paymentId, float $sum): array {
         if (!$this->isSumCorrect($payment, $sum)) {
             return $this->captureFailure($paymentId, 'Сумма платежа не совпадает с суммой оплаты');
         }
@@ -183,12 +181,9 @@ final class ImshopOplatiPayment
             return $this->captureFailure($paymentId, 'Не удалось сохранить статус оплаты');
         }
 
-        $changeStatus = BusinessValue::get('PS_CHANGE_STATUS_PAY', $service->getConsumerName(), $payment);
-        if ($changeStatus === 'Y') {
-            $paid = $payment->setPaid('Y');
-            if (!$paid->isSuccess()) {
-                return $this->captureFailure($paymentId, 'Не удалось отметить оплату');
-            }
+        $paid = $payment->setPaid('Y');
+        if (!$paid->isSuccess()) {
+            return $this->captureFailure($paymentId, 'Не удалось отметить оплату');
         }
 
         $saved = $payment->getCollection()->getOrder()->save();
