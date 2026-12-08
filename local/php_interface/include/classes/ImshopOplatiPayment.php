@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace Dnk\PhpInterface;
 
-use Bitrix\Main\Config\Option;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Main\Web\HttpClient;
 use Bitrix\Main\Web\Json;
 use Bitrix\Sale\Order;
 use Bitrix\Sale\Payment;
-use Bitrix\Sale\PaySystem\BaseServiceHandler;
 use Bitrix\Sale\PaySystem\Service as PaySystemService;
 use Bitrix\Sale\PriceMaths;
 
@@ -23,6 +21,13 @@ final class ImshopOplatiPayment
     private const URL_FIELD = 'PS_STATUS_MESSAGE';
 
     private const URL_FIELD_LIMIT = 250;
+
+    // shortcut: IMSHOP-only test cashbox, delete when the app uses prod
+    private const TEST_API = 'https://oplati-cashboxapi.lwo-dev.by';
+
+    private const TEST_REG_NUM = 'OPL000021536';
+
+    private const TEST_PASSWORD = 'passwordTest123';
 
     /** @var array<int, string> */
     private const STATUS_TEXT = [
@@ -62,19 +67,28 @@ final class ImshopOplatiPayment
             return $this->failure('Платёжная система не вернула ссылку на оплату');
         }
 
-        $initResult = $service->initiatePay($current, null, BaseServiceHandler::STRING);
-        if (!$initResult->isSuccess()) {
-            return $this->failure($this->resultError($initResult->getErrorMessages(), 'Не удалось создать платёж'));
+        $paidOrder = $current->getCollection()->getOrder();
+        if (!$paidOrder instanceof Order) {
+            return $this->failure('Платёж не найден');
         }
 
-        $paymentUrl = trim($initResult->getPaymentUrl());
-        if (!$this->isOplatiUrl($paymentUrl)) {
-            return $this->failure('Платёжная система не вернула ссылку на оплату');
+        $remote = $this->demandPayment($paidOrder, $current);
+        if (isset($remote['error'])) {
+            return $this->failure((string) $remote['error']);
         }
 
-        $paymentId = trim((string) $current->getField('PS_INVOICE_ID'));
+        $paymentId = trim((string) ($remote['paymentId'] ?? ''));
         if ($paymentId === '') {
             return $this->failure('Платёжная система не вернула идентификатор платежа');
+        }
+
+        if (!$this->rememberInvoiceId($current, $paymentId)) {
+            return $this->failure('Не удалось сохранить платёж');
+        }
+
+        $paymentUrl = trim((string) ($remote['redirectUrl'] ?? ''));
+        if (!$this->isOplatiUrl($paymentUrl)) {
+            return $this->failure('Платёжная система не вернула ссылку на оплату');
         }
 
         $this->rememberPaymentUrl($current, $paymentUrl);
@@ -115,38 +129,21 @@ final class ImshopOplatiPayment
      */
     private function fetchStatus(string $paymentId): ?array
     {
-        $base = rtrim((string) Option::get('oplati.paysystem', 'requestUrl'), '/');
-        if ($base === '' || $paymentId === '') {
+        if ($paymentId === '') {
             return null;
         }
 
-        $client = new HttpClient([
-            'socketTimeout' => 15,
-            'streamTimeout' => 15,
-            'disableSslVerification' => false,
-        ]);
-        $client->setHeader('regNum', (string) Option::get('oplati.paysystem', 'regnum'));
-        $client->setHeader('password', (string) Option::get('oplati.paysystem', 'password'));
-        $client->setHeader('Content-Type', 'application/json');
+        $client = $this->apiClient();
 
         try {
-            $raw = $client->get($base . '/ms-pay/pos/payments/' . rawurlencode($paymentId));
+            $raw = $client->get(self::TEST_API . '/ms-pay/pos/payments/' . rawurlencode($paymentId));
         } catch (\Throwable) {
             return null;
         }
 
+        $decoded = $this->readJson(is_string($raw) ? $raw : '');
         $statusCode = (int) $client->getStatus();
-        if (!is_string($raw) || $raw === '' || $statusCode < 200 || $statusCode >= 300) {
-            return null;
-        }
-
-        try {
-            $decoded = Json::decode($raw);
-        } catch (\Throwable) {
-            return null;
-        }
-
-        if (!is_array($decoded) || !is_numeric($decoded['status'] ?? null)) {
+        if (!is_array($decoded) || !is_numeric($decoded['status'] ?? null) || $statusCode < 200 || $statusCode >= 300) {
             return null;
         }
 
@@ -156,6 +153,163 @@ final class ImshopOplatiPayment
             'status' => (int) $decoded['status'],
             'sum' => is_numeric($sum) ? (float) $sum : 0.0,
         ];
+    }
+
+    /**
+     * @return array{paymentId?: string, redirectUrl?: string, error?: string}
+     */
+    private function demandPayment(Order $order, Payment $payment): array
+    {
+        $siteUrl = $this->siteUrl();
+        if ($siteUrl === '') {
+            return ['error' => 'Не удалось создать платёж'];
+        }
+
+        $client = $this->apiClient();
+
+        try {
+            $raw = $client->post(
+                self::TEST_API . '/ms-pay/pos/webPayments/v2',
+                Json::encode($this->receipt($order, $payment, $siteUrl)),
+            );
+        } catch (\Throwable) {
+            return ['error' => 'Не удалось создать платёж'];
+        }
+
+        $decoded = $this->readJson(is_string($raw) ? $raw : '');
+        $statusCode = (int) $client->getStatus();
+        if (!is_array($decoded) || $statusCode < 200 || $statusCode >= 300) {
+            return ['error' => $this->apiMessage($decoded)];
+        }
+
+        return [
+            'paymentId' => trim((string) ($decoded['paymentId'] ?? '')),
+            'redirectUrl' => trim((string) ($decoded['redirectUrl'] ?? '')),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function receipt(Order $order, Payment $payment, string $siteUrl): array
+    {
+        $items = [];
+        $basket = $order->getBasket();
+        if ($basket) {
+            foreach ($basket as $basketItem) {
+                $quantity = (float) $basketItem->getQuantity();
+                $price = round((float) $basketItem->getPrice(), 2);
+                $items[] = [
+                    'type' => 1,
+                    'name' => (string) $basketItem->getField('NAME'),
+                    'quantity' => $quantity,
+                    'unit' => 'pc',
+                    'price' => sprintf('%.2f', $price),
+                    'cost' => sprintf('%.2f', round($quantity * $price, 2)),
+                ];
+            }
+        }
+
+        $shipmentPrice = $order->getShipmentCollection()->getPriceDelivery();
+        if ($shipmentPrice) {
+            $items[] = [
+                'type' => 2,
+                'name' => 'Доставка',
+                'price' => $shipmentPrice,
+                'cost' => $shipmentPrice,
+            ];
+        }
+
+        $sum = sprintf('%.2f', round((float) $order->getPrice(), 2));
+        $bitrixPaymentId = (string) $payment->getId();
+
+        return [
+            'shift' => date('dmY'),
+            'sum' => $sum,
+            'orderNumber' => (int) $order->getId(),
+            'details' => [
+                'receiptNumber' => $bitrixPaymentId,
+                'regNum' => self::TEST_REG_NUM,
+                'items' => $items,
+                'amountTotal' => $sum,
+            ],
+            'successUrl' => $siteUrl . '/bitrix/tools/sale_ps_success.php',
+            'failureUrl' => $siteUrl . '/bitrix/tools/sale_ps_fail.php',
+            'notificationUrl' => $siteUrl
+                . '/bitrix/tools/sale_ps_result.php?action=updateStatusNotification&BX_HANDLER=OPLATI&paymentId='
+                . $bitrixPaymentId,
+        ];
+    }
+
+    private function apiClient(): HttpClient
+    {
+        $client = new HttpClient([
+            'socketTimeout' => 15,
+            'streamTimeout' => 15,
+            'disableSslVerification' => false,
+        ]);
+        $client->setHeader('regNum', self::TEST_REG_NUM);
+        $client->setHeader('password', self::TEST_PASSWORD);
+        $client->setHeader('Content-Type', 'application/json');
+
+        return $client;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function readJson(string $raw): ?array
+    {
+        if ($raw === '') {
+            return null;
+        }
+
+        try {
+            $decoded = Json::decode($raw);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return is_array($decoded) ? $decoded : null;
+    }
+
+    /**
+     * @param array<string, mixed>|null $decoded
+     */
+    private function apiMessage(?array $decoded): string
+    {
+        if ($decoded !== null) {
+            foreach (['userMessage', 'devMessage', 'message'] as $key) {
+                $text = trim((string) ($decoded[$key] ?? ''));
+                if ($text !== '') {
+                    return $text;
+                }
+            }
+        }
+
+        return 'Не удалось создать платёж';
+    }
+
+    private function rememberInvoiceId(Payment $payment, string $paymentId): bool
+    {
+        $updated = $payment->setField('PS_INVOICE_ID', $paymentId);
+        if (!$updated->isSuccess()) {
+            return false;
+        }
+
+        return $payment->getCollection()->getOrder()->save()->isSuccess();
+    }
+
+    private function siteUrl(): string
+    {
+        $host = preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? ''));
+        if (!is_string($host) || $host === '') {
+            return '';
+        }
+
+        $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+
+        return ($https ? 'https' : 'http') . '://' . $host;
     }
 
     /**
@@ -274,21 +428,6 @@ final class ImshopOplatiPayment
 
         return PriceMaths::roundByFormatCurrency($sum, $currency)
             === PriceMaths::roundByFormatCurrency($payment->getSum(), $currency);
-    }
-
-    /**
-     * @param list<string> $messages
-     */
-    private function resultError(array $messages, string $fallback): string
-    {
-        foreach ($messages as $message) {
-            $text = trim($message);
-            if ($text !== '') {
-                return $text;
-            }
-        }
-
-        return $fallback;
     }
 
     /**
