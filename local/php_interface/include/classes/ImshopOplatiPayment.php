@@ -18,9 +18,9 @@ use Bitrix\Sale\PriceMaths;
  */
 final class ImshopOplatiPayment
 {
-    private const URL_FIELD = 'PS_STATUS_MESSAGE';
+    private const URL_FIELD = 'PS_STATUS_DESCRIPTION';
 
-    private const URL_FIELD_LIMIT = 250;
+    private const URL_FIELD_LIMIT = 512;
 
     // shortcut: IMSHOP-only test cashbox, delete when the app uses prod
     private const TEST_API = 'https://oplati-cashboxapi.lwo-dev.by';
@@ -59,15 +59,11 @@ final class ImshopOplatiPayment
 
         $existingId = trim((string) $current->getField('PS_INVOICE_ID'));
         $storedUrl = trim((string) $current->getField(self::URL_FIELD));
-        if ($existingId !== '' && !$this->isDeclined($current)) {
-            if ($this->isOplatiUrl($storedUrl)) {
-                return $this->created($existingId, $storedUrl);
-            }
-
-            // Link was already issued; it does not fit in PS_STATUS_MESSAGE. A new invoice would orphan it.
-            if (trim((string) $current->getField('PS_STATUS_CODE')) === '0') {
-                return $this->failure('Платёжная система не вернула ссылку на оплату');
-            }
+        if (!$this->isOplatiUrl($storedUrl)) {
+            $storedUrl = trim((string) $current->getField('PS_STATUS_MESSAGE'));
+        }
+        if ($existingId !== '' && !$this->isDeclined($current) && $this->isOplatiUrl($storedUrl)) {
+            return $this->created($existingId, $storedUrl);
         }
 
         $paidOrder = $current->getCollection()->getOrder();
@@ -297,10 +293,14 @@ final class ImshopOplatiPayment
 
     private function rememberIssued(Payment $payment, string $paymentId, string $paymentUrl): bool
     {
-        $stored = strlen($paymentUrl) <= self::URL_FIELD_LIMIT ? $paymentUrl : '';
+        // shortcut: links longer than 512 are not stored, keep the full link if Oplati returns one
+        if (strlen($paymentUrl) > self::URL_FIELD_LIMIT) {
+            return false;
+        }
+
         $updated = $payment->setFields([
             'PS_INVOICE_ID' => $paymentId,
-            self::URL_FIELD => $stored,
+            self::URL_FIELD => $paymentUrl,
             'PS_STATUS' => 'N',
             'PS_STATUS_CODE' => '0',
         ]);
