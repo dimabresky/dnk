@@ -86,8 +86,7 @@ final class ImshopOplatiPayment
         }
 
         $paymentUrl = trim((string) ($remote['redirectUrl'] ?? ''));
-        // shortcut: a link over 250 chars is refused after the cashbox created it, store it if Oplati returns longer URLs
-        if (!$this->isOplatiUrl($paymentUrl) || strlen($paymentUrl) > self::URL_FIELD_LIMIT) {
+        if (!$this->isOplatiUrl($paymentUrl)) {
             return $this->failure('Платёжная система не вернула ссылку на оплату');
         }
 
@@ -298,9 +297,10 @@ final class ImshopOplatiPayment
 
     private function rememberIssued(Payment $payment, string $paymentId, string $paymentUrl): bool
     {
+        $stored = strlen($paymentUrl) <= self::URL_FIELD_LIMIT ? $paymentUrl : '';
         $updated = $payment->setFields([
             'PS_INVOICE_ID' => $paymentId,
-            self::URL_FIELD => $paymentUrl,
+            self::URL_FIELD => $stored,
             'PS_STATUS' => 'N',
             'PS_STATUS_CODE' => '0',
         ]);
