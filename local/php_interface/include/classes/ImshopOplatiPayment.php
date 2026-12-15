@@ -86,15 +86,14 @@ final class ImshopOplatiPayment
         }
 
         $paymentUrl = trim((string) ($remote['redirectUrl'] ?? ''));
+        // shortcut: a link over 250 chars is refused after the cashbox created it, store it if Oplati returns longer URLs
         if (!$this->isOplatiUrl($paymentUrl) || strlen($paymentUrl) > self::URL_FIELD_LIMIT) {
             return $this->failure('Платёжная система не вернула ссылку на оплату');
         }
 
-        if (!$this->rememberInvoiceId($current, $paymentId)) {
+        if (!$this->rememberIssued($current, $paymentId, $paymentUrl)) {
             return $this->failure('Не удалось сохранить платёж');
         }
-
-        $this->rememberPaymentUrl($current, $paymentUrl);
 
         return $this->created($paymentId, $paymentUrl);
     }
@@ -297,9 +296,14 @@ final class ImshopOplatiPayment
         return 'Не удалось создать платёж';
     }
 
-    private function rememberInvoiceId(Payment $payment, string $paymentId): bool
+    private function rememberIssued(Payment $payment, string $paymentId, string $paymentUrl): bool
     {
-        $updated = $payment->setField('PS_INVOICE_ID', $paymentId);
+        $updated = $payment->setFields([
+            'PS_INVOICE_ID' => $paymentId,
+            self::URL_FIELD => $paymentUrl,
+            'PS_STATUS' => 'N',
+            'PS_STATUS_CODE' => '0',
+        ]);
         if (!$updated->isSuccess()) {
             return false;
         }
@@ -362,25 +366,6 @@ final class ImshopOplatiPayment
             'PS_STATUS_CODE' => (string) $status,
             'PS_STATUS_DESCRIPTION' => self::STATUS_TEXT[$status],
             'PS_RESPONSE_DATE' => new DateTime(),
-        ]);
-        if (!$updated->isSuccess()) {
-            return;
-        }
-
-        $payment->getCollection()->getOrder()->save();
-    }
-
-    private function rememberPaymentUrl(Payment $payment, string $paymentUrl): void
-    {
-        $stored = strlen($paymentUrl) <= self::URL_FIELD_LIMIT ? $paymentUrl : '';
-        if ($stored === (string) $payment->getField(self::URL_FIELD) && !$this->isDeclined($payment)) {
-            return;
-        }
-
-        $updated = $payment->setFields([
-            self::URL_FIELD => $stored,
-            'PS_STATUS' => 'N',
-            'PS_STATUS_CODE' => '0',
         ]);
         if (!$updated->isSuccess()) {
             return;
