@@ -59,8 +59,15 @@ final class ImshopOplatiPayment
 
         $existingId = trim((string) $current->getField('PS_INVOICE_ID'));
         $storedUrl = trim((string) $current->getField(self::URL_FIELD));
-        if ($existingId !== '' && !$this->isDeclined($current) && $this->isOplatiUrl($storedUrl)) {
-            return $this->created($existingId, $storedUrl);
+        if ($existingId !== '' && !$this->isDeclined($current)) {
+            if ($this->isOplatiUrl($storedUrl)) {
+                return $this->created($existingId, $storedUrl);
+            }
+
+            // Link was already issued; it does not fit in PS_STATUS_MESSAGE. A new invoice would orphan it.
+            if (trim((string) $current->getField('PS_STATUS_CODE')) === '0') {
+                return $this->failure('Платёжная система не вернула ссылку на оплату');
+            }
         }
 
         $paidOrder = $current->getCollection()->getOrder();
@@ -79,7 +86,7 @@ final class ImshopOplatiPayment
         }
 
         $paymentUrl = trim((string) ($remote['redirectUrl'] ?? ''));
-        if (!$this->isOplatiUrl($paymentUrl)) {
+        if (!$this->isOplatiUrl($paymentUrl) || strlen($paymentUrl) > self::URL_FIELD_LIMIT) {
             return $this->failure('Платёжная система не вернула ссылку на оплату');
         }
 
