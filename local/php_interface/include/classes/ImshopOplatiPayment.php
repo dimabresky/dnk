@@ -59,12 +59,8 @@ final class ImshopOplatiPayment
 
         $existingId = trim((string) $current->getField('PS_INVOICE_ID'));
         $storedUrl = trim((string) $current->getField(self::URL_FIELD));
-        if ($existingId !== '' && !$this->isDeclined($current)) {
-            if ($this->isOplatiUrl($storedUrl)) {
-                return $this->created($existingId, $storedUrl);
-            }
-
-            return $this->failure('Платёжная система не вернула ссылку на оплату');
+        if ($existingId !== '' && !$this->isDeclined($current) && $this->isOplatiUrl($storedUrl)) {
+            return $this->created($existingId, $storedUrl);
         }
 
         $paidOrder = $current->getCollection()->getOrder();
@@ -82,13 +78,13 @@ final class ImshopOplatiPayment
             return $this->failure('Платёжная система не вернула идентификатор платежа');
         }
 
-        if (!$this->rememberInvoiceId($current, $paymentId)) {
-            return $this->failure('Не удалось сохранить платёж');
-        }
-
         $paymentUrl = trim((string) ($remote['redirectUrl'] ?? ''));
         if (!$this->isOplatiUrl($paymentUrl)) {
             return $this->failure('Платёжная система не вернула ссылку на оплату');
+        }
+
+        if (!$this->rememberInvoiceId($current, $paymentId)) {
+            return $this->failure('Не удалось сохранить платёж');
         }
 
         $this->rememberPaymentUrl($current, $paymentUrl);
@@ -280,7 +276,11 @@ final class ImshopOplatiPayment
     {
         if ($decoded !== null) {
             foreach (['userMessage', 'devMessage', 'message'] as $key) {
-                $text = trim((string) ($decoded[$key] ?? ''));
+                $value = $decoded[$key] ?? null;
+                if (is_array($value)) {
+                    $value = $value['lang_ru'] ?? $value['lang_en'] ?? '';
+                }
+                $text = trim((string) $value);
                 if ($text !== '') {
                     return $text;
                 }
@@ -417,9 +417,7 @@ final class ImshopOplatiPayment
             return false;
         }
 
-        $host = strtolower((string) ($parts['host'] ?? ''));
-
-        return $host !== '' && (str_contains($host, 'oplati') || str_contains($host, 'o-plati'));
+        return strtolower((string) ($parts['host'] ?? '')) !== '';
     }
 
     private function isSumCorrect(Payment $payment, float $sum): bool
