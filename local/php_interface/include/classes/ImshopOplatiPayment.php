@@ -18,9 +18,9 @@ use Bitrix\Sale\PriceMaths;
  */
 final class ImshopOplatiPayment
 {
-    private const URL_FIELD = 'PS_STATUS_MESSAGE';
+    private const URL_FIELD = 'PS_STATUS_DESCRIPTION';
 
-    private const URL_FIELD_LIMIT = 250;
+    private const URL_FIELD_LIMIT = 512;
 
     // shortcut: IMSHOP-only test cashbox, delete when the app uses prod
     private const TEST_API = 'https://oplati-cashboxapi.lwo-dev.by';
@@ -59,12 +59,11 @@ final class ImshopOplatiPayment
 
         $existingId = trim((string) $current->getField('PS_INVOICE_ID'));
         $storedUrl = trim((string) $current->getField(self::URL_FIELD));
-        if ($existingId !== '' && !$this->isDeclined($current)) {
-            if ($this->isOplatiUrl($storedUrl)) {
-                return $this->created($existingId, $storedUrl);
-            }
-
-            return $this->failure('Платёжная система не вернула ссылку на оплату');
+        if (!$this->isOplatiUrl($storedUrl)) {
+            $storedUrl = trim((string) $current->getField('PS_STATUS_MESSAGE'));
+        }
+        if ($existingId !== '' && !$this->isDeclined($current) && $this->isOplatiUrl($storedUrl)) {
+            return $this->created($existingId, $storedUrl);
         }
 
         $paidOrder = $current->getCollection()->getOrder();
@@ -82,16 +81,14 @@ final class ImshopOplatiPayment
             return $this->failure('Платёжная система не вернула идентификатор платежа');
         }
 
-        if (!$this->rememberInvoiceId($current, $paymentId)) {
-            return $this->failure('Не удалось сохранить платёж');
-        }
-
         $paymentUrl = trim((string) ($remote['redirectUrl'] ?? ''));
         if (!$this->isOplatiUrl($paymentUrl)) {
             return $this->failure('Платёжная система не вернула ссылку на оплату');
         }
 
-        $this->rememberPaymentUrl($current, $paymentUrl);
+        if (!$this->rememberIssued($current, $paymentId, $paymentUrl)) {
+            return $this->failure('Не удалось сохранить платёж');
+        }
 
         return $this->created($paymentId, $paymentUrl);
     }
@@ -280,7 +277,11 @@ final class ImshopOplatiPayment
     {
         if ($decoded !== null) {
             foreach (['userMessage', 'devMessage', 'message'] as $key) {
-                $text = trim((string) ($decoded[$key] ?? ''));
+                $value = $decoded[$key] ?? null;
+                if (is_array($value)) {
+                    $value = $value['lang_ru'] ?? $value['lang_en'] ?? '';
+                }
+                $text = trim((string) $value);
                 if ($text !== '') {
                     return $text;
                 }
@@ -290,9 +291,19 @@ final class ImshopOplatiPayment
         return 'Не удалось создать платёж';
     }
 
-    private function rememberInvoiceId(Payment $payment, string $paymentId): bool
+    private function rememberIssued(Payment $payment, string $paymentId, string $paymentUrl): bool
     {
-        $updated = $payment->setField('PS_INVOICE_ID', $paymentId);
+        // shortcut: links longer than 512 are not stored, keep the full link if Oplati returns one
+        if (strlen($paymentUrl) > self::URL_FIELD_LIMIT) {
+            return false;
+        }
+
+        $updated = $payment->setFields([
+            'PS_INVOICE_ID' => $paymentId,
+            self::URL_FIELD => $paymentUrl,
+            'PS_STATUS' => 'N',
+            'PS_STATUS_CODE' => '0',
+        ]);
         if (!$updated->isSuccess()) {
             return false;
         }
@@ -363,25 +374,6 @@ final class ImshopOplatiPayment
         $payment->getCollection()->getOrder()->save();
     }
 
-    private function rememberPaymentUrl(Payment $payment, string $paymentUrl): void
-    {
-        $stored = strlen($paymentUrl) <= self::URL_FIELD_LIMIT ? $paymentUrl : '';
-        if ($stored === (string) $payment->getField(self::URL_FIELD) && !$this->isDeclined($payment)) {
-            return;
-        }
-
-        $updated = $payment->setFields([
-            self::URL_FIELD => $stored,
-            'PS_STATUS' => 'N',
-            'PS_STATUS_CODE' => '0',
-        ]);
-        if (!$updated->isSuccess()) {
-            return;
-        }
-
-        $payment->getCollection()->getOrder()->save();
-    }
-
     private function reload(Payment $payment): ?Payment
     {
         $order = Order::load((int) $payment->getOrderId());
@@ -417,9 +409,7 @@ final class ImshopOplatiPayment
             return false;
         }
 
-        $host = strtolower((string) ($parts['host'] ?? ''));
-
-        return $host !== '' && (str_contains($host, 'oplati') || str_contains($host, 'o-plati'));
+        return strtolower((string) ($parts['host'] ?? '')) !== '';
     }
 
     private function isSumCorrect(Payment $payment, float $sum): bool
