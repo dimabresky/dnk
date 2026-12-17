@@ -235,6 +235,7 @@ final class ImshopOplatiPayment
             'notificationUrl' => $siteUrl
                 . '/bitrix/tools/sale_ps_result.php?action=updateStatusNotification&BX_HANDLER=OPLATI&paymentId='
                 . $bitrixPaymentId,
+            'fasterPaymentSystem' => true,
         ];
     }
 
