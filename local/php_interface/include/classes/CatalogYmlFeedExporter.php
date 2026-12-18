@@ -15,7 +15,7 @@ use DateTimeZone;
 use RuntimeException;
 
 /**
- * Общий каркас статических UTF-8 YML-фидов каталога (Diginetica, IMSHOP, RocketData).
+ * Общий каркас статических UTF-8 YML-фидов каталога (Diginetica, IMSHOP).
  */
 abstract class CatalogYmlFeedExporter
 {
@@ -24,15 +24,6 @@ abstract class CatalogYmlFeedExporter
     protected const GROUPING_PROPERTY_CODE = 'GRUPPIROVKATOVAROVNASAYTE';
 
     protected const BARCODE_PROPERTY_CODES = ['CML2_BAR_CODE', 'SHTRIKHKOD'];
-
-    /** Накопленный размер блока offers в байтах (для лимита файла фида). */
-    protected int $offersBytesWritten = 0;
-
-    /** Бюджет размера блока offers исчерпан, хвост каталога не выгружен. */
-    protected bool $offersBudgetExhausted = false;
-
-    /** Сколько элементов каталога не попали в фид из-за лимита размера. */
-    protected int $offersSkippedByBudget = 0;
 
     /**
      * Код свойства => имя param (и опциональный unit, если значение чисто числовое).
@@ -105,7 +96,6 @@ abstract class CatalogYmlFeedExporter
         $usedSectionIds = [];
         $navChainCache = [];
         $offerCount = 0;
-        $this->resetOffersBudgetState();
 
         try {
             foreach ($iblockIds as $iblockId) {
@@ -222,41 +212,6 @@ abstract class CatalogYmlFeedExporter
     ): string;
 
     /**
-     * Сброс состояния бюджета размера блока offers перед экспортом.
-     */
-    protected function resetOffersBudgetState(): void
-    {
-        $this->offersBytesWritten = 0;
-        $this->offersBudgetExhausted = false;
-        $this->offersSkippedByBudget = 0;
-    }
-
-    public function wasOffersBudgetExhausted(): bool
-    {
-        return $this->offersBudgetExhausted;
-    }
-
-    public function getOffersSkippedByBudget(): int
-    {
-        return $this->offersSkippedByBudget;
-    }
-
-    /**
-     * Максимальный размер блока offers в байтах (null — без лимита).
-     */
-    protected function getMaxOffersBytes(): ?int
-    {
-        return null;
-    }
-
-    protected function isOffersBudgetExhausted(): bool
-    {
-        $maxOffersBytes = $this->getMaxOffersBytes();
-
-        return $maxOffersBytes !== null && $this->offersBytesWritten >= $maxOffersBytes;
-    }
-
-    /**
      * @param resource $offersFp
      * @param array<int, true> $usedSectionIds
      * @param array<int, list<int>> $navChainCache
@@ -276,7 +231,6 @@ abstract class CatalogYmlFeedExporter
         $siteId = $this->resolveSiteId($iblock);
         $count = 0;
         $sinceCacheFlush = 0;
-        $maxOffersBytes = $this->getMaxOffersBytes();
 
         $select = array_values(array_unique(array_merge(
             [
@@ -306,15 +260,6 @@ abstract class CatalogYmlFeedExporter
         );
 
         while ($ob = $res->GetNextElement()) {
-            if ($maxOffersBytes !== null && $this->offersBytesWritten >= $maxOffersBytes) {
-                $this->offersBudgetExhausted = true;
-            }
-
-            if ($this->offersBudgetExhausted) {
-                $this->offersSkippedByBudget++;
-                continue;
-            }
-
             $fields = $ob->GetFields();
             $productId = (int) ($fields['ID'] ?? 0);
             if ($productId <= 0) {
@@ -348,15 +293,7 @@ abstract class CatalogYmlFeedExporter
                 continue;
             }
 
-            $offerBytes = strlen($offerXml);
-            if ($maxOffersBytes !== null && ($this->offersBytesWritten + $offerBytes) > $maxOffersBytes) {
-                $this->offersBudgetExhausted = true;
-                $this->offersSkippedByBudget++;
-                continue;
-            }
-
             fwrite($offersFp, $offerXml);
-            $this->offersBytesWritten += $offerBytes;
             $count++;
             $sinceCacheFlush++;
 

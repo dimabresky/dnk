@@ -44,7 +44,6 @@ use Dnk\PhpInterface\CatalogLinkRegionAgent;
 use Dnk\PhpInterface\CatalogYmlFeedExporter;
 use Dnk\PhpInterface\DigineticaGlobalFeedExporter;
 use Dnk\PhpInterface\ImshopCatalogFeedExporter;
-use Dnk\PhpInterface\RocketDataYmlFeedExporter;
 use Dnk\PhpInterface\ImshopStoresAgent;
 use Dnk\PhpInterface\ImshopBelpostPickup;
 use Dnk\PhpInterface\ImshopEuropostPickup;
@@ -114,7 +113,6 @@ Loader::registerAutoLoadClasses(null, [
     CatalogYmlFeedExporter::class => $classesPath . '/CatalogYmlFeedExporter.php',
     DigineticaGlobalFeedExporter::class => $classesPath . '/DigineticaGlobalFeedExporter.php',
     ImshopCatalogFeedExporter::class => $classesPath . '/ImshopCatalogFeedExporter.php',
-    RocketDataYmlFeedExporter::class => $classesPath . '/RocketDataYmlFeedExporter.php',
     ImshopStoresAgent::class => $classesPath . '/ImshopStoresAgent.php',
     ImshopPostalPickup::class => $classesPath . '/ImshopPostalPickup.php',
     ImshopEuropostPickup::class => $classesPath . '/ImshopEuropostPickup.php',
