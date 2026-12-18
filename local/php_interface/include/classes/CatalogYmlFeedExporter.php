@@ -28,6 +28,12 @@ abstract class CatalogYmlFeedExporter
     /** Накопленный размер блока offers в байтах (для лимита файла фида). */
     protected int $offersBytesWritten = 0;
 
+    /** Бюджет размера блока offers исчерпан, хвост каталога не выгружен. */
+    protected bool $offersBudgetExhausted = false;
+
+    /** Сколько элементов каталога не попали в фид из-за лимита размера. */
+    protected int $offersSkippedByBudget = 0;
+
     /**
      * Код свойства => имя param (и опциональный unit, если значение чисто числовое).
      *
@@ -103,9 +109,6 @@ abstract class CatalogYmlFeedExporter
 
         try {
             foreach ($iblockIds as $iblockId) {
-                if ($this->isOffersBudgetExhausted()) {
-                    break;
-                }
                 $offerCount += $this->writeIblockOffers(
                     $iblockId,
                     $offersFp,
@@ -224,6 +227,18 @@ abstract class CatalogYmlFeedExporter
     protected function resetOffersBudgetState(): void
     {
         $this->offersBytesWritten = 0;
+        $this->offersBudgetExhausted = false;
+        $this->offersSkippedByBudget = 0;
+    }
+
+    public function wasOffersBudgetExhausted(): bool
+    {
+        return $this->offersBudgetExhausted;
+    }
+
+    public function getOffersSkippedByBudget(): int
+    {
+        return $this->offersSkippedByBudget;
     }
 
     /**
@@ -292,7 +307,12 @@ abstract class CatalogYmlFeedExporter
 
         while ($ob = $res->GetNextElement()) {
             if ($maxOffersBytes !== null && $this->offersBytesWritten >= $maxOffersBytes) {
-                break;
+                $this->offersBudgetExhausted = true;
+            }
+
+            if ($this->offersBudgetExhausted) {
+                $this->offersSkippedByBudget++;
+                continue;
             }
 
             $fields = $ob->GetFields();
@@ -330,7 +350,9 @@ abstract class CatalogYmlFeedExporter
 
             $offerBytes = strlen($offerXml);
             if ($maxOffersBytes !== null && ($this->offersBytesWritten + $offerBytes) > $maxOffersBytes) {
-                break;
+                $this->offersBudgetExhausted = true;
+                $this->offersSkippedByBudget++;
+                continue;
             }
 
             fwrite($offersFp, $offerXml);

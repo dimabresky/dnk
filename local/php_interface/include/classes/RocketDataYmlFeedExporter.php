@@ -10,6 +10,7 @@ use CFile;
  * YML-фид для одновременной загрузки каталога в Яндекс Товары / Google / 2ГИС (RocketData).
  *
  * @see https://yandex.ru/support/merchants/ru/connect/form-feed
+ * @see https://yandex.ru/support/merchants/ru/offers
  * @see https://go.rocketdata.io/static/prices/products_sample_yml_ru.xml
  */
 final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
@@ -25,21 +26,32 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
 
     private const PICTURE_MAX_FILE_BYTES = 10 * 1024 * 1024;
 
-    private const PICTURE_MIN_SIDE = 250;
+    /** Яндекс Товары: не меньше 300×400; покрывает 320×240 Яндекс Бизнес и 250 px 2ГИС. */
+    private const PICTURE_MIN_SHORT_SIDE = 300;
+
+    private const PICTURE_MIN_LONG_SIDE = 400;
 
     private const PICTURE_MAX_SIDE = 3500;
 
     private const ALLOWED_PICTURE_EXTENSIONS = ['jpg', 'jpeg', 'png'];
 
+    private const ALLOWED_PICTURE_MIME = ['image/jpeg', 'image/pjpeg', 'image/png'];
+
     private string $currency = self::DEFAULT_CURRENCY;
 
     private int $descriptionMaxLength = self::DEFAULT_DESCRIPTION_MAX_LENGTH;
+
+    private bool $feedOversize = false;
+
+    private int $feedBytes = 0;
 
     /** @var array<string, true> */
     private array $usedNames = [];
 
     /** @var array<string, true> */
     private array $usedDescriptions = [];
+
+    private static ?self $lastExporter = null;
 
     /**
      * Пишет статический UTF-8 YML и возвращает число офферов.
@@ -55,8 +67,32 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
     ): int {
         $exporter = new self();
         $exporter->descriptionMaxLength = max(1, $descriptionMaxLength);
+        self::$lastExporter = $exporter;
 
-        return $exporter->run($iblockIds, $absoluteFilePath, $siteUrl, $shopName);
+        $count = $exporter->run(
+            $iblockIds,
+            $absoluteFilePath,
+            $siteUrl,
+            self::stripControlChars($shopName)
+        );
+
+        $exporter->feedBytes = is_file($absoluteFilePath) ? (int) filesize($absoluteFilePath) : 0;
+        $exporter->feedOversize = $exporter->feedBytes > self::MAX_FEED_BYTES;
+        $exporter->logExportWarnings($absoluteFilePath);
+
+        return $count;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function getLastExportWarnings(): array
+    {
+        if (self::$lastExporter === null) {
+            return [];
+        }
+
+        return self::$lastExporter->buildExportWarnings();
     }
 
     protected function prepareContext(): void
@@ -64,6 +100,8 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
         $this->currency = $this->resolveBaseCurrency();
         $this->usedNames = [];
         $this->usedDescriptions = [];
+        $this->feedOversize = false;
+        $this->feedBytes = 0;
     }
 
     protected function getMaxOffersBytes(): ?int
@@ -133,7 +171,7 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
 
         foreach ($sections as $id => $section) {
             $parentId = (int) ($section['IBLOCK_SECTION_ID'] ?? 0);
-            $name = trim((string) ($section['~NAME'] ?? $section['NAME'] ?? ''));
+            $name = self::stripControlChars(trim((string) ($section['~NAME'] ?? $section['NAME'] ?? '')));
             if ($name === '') {
                 continue;
             }
@@ -186,12 +224,12 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
             return '';
         }
 
-        $rawName = trim((string) ($fields['~NAME'] ?? $fields['NAME'] ?? ''));
+        $rawName = self::stripControlChars(trim((string) ($fields['~NAME'] ?? $fields['NAME'] ?? '')));
         if ($rawName === '') {
             return '';
         }
 
-        $article = $this->firstPropertyValue($props['CML2_ARTICLE'] ?? null);
+        $article = self::stripControlChars($this->firstPropertyValue($props['CML2_ARTICLE'] ?? null));
         $name = $this->ensureUniqueName($rawName, $productId, $article);
         $description = $this->ensureUniqueDescription(
             $this->buildPlainDescription($fields),
@@ -220,16 +258,15 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
         }
         $lines[] = '        <currencyId>' . self::escapeXml($this->currency) . '</currencyId>';
 
-        // Яндекс/RocketData: один categoryId; берём основной (первый) раздел.
-        $primaryCategoryId = (int) ($categoryIds[0] ?? 0);
+        $primaryCategoryId = $this->resolvePrimaryCategoryId($fields, $categoryIds);
         if ($primaryCategoryId > 0) {
             $lines[] = '        <categoryId>' . $primaryCategoryId . '</categoryId>';
         }
 
         $lines[] = '        <picture>' . self::escapeXml($pictureUrl) . '</picture>';
-        $this->appendVendorTags($lines, $props);
+        $this->appendSanitizedVendorTags($lines, $props);
 
-        $barcode = $this->resolveBarcode($props);
+        $barcode = self::stripControlChars($this->resolveBarcode($props));
         if ($barcode !== '') {
             $lines[] = '        <barcode>' . self::escapeXml($barcode) . '</barcode>';
         }
@@ -238,6 +275,35 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
         $lines[] = '      </offer>';
 
         return implode("\n", $lines) . "\n";
+    }
+
+    /**
+     * @param list<string> $lines
+     * @param array<string, mixed> $props
+     */
+    private function appendSanitizedVendorTags(array &$lines, array $props): void
+    {
+        $vendorLines = [];
+        $this->appendVendorTags($vendorLines, $props);
+        foreach ($vendorLines as $line) {
+            $lines[] = self::stripControlChars($line);
+        }
+    }
+
+    /**
+     * Яндекс/RocketData: один categoryId — основной раздел элемента, иначе первый из групп.
+     *
+     * @param array<string, mixed> $fields
+     * @param list<int> $categoryIds
+     */
+    private function resolvePrimaryCategoryId(array $fields, array $categoryIds): int
+    {
+        $mainSectionId = (int) ($fields['IBLOCK_SECTION_ID'] ?? 0);
+        if ($mainSectionId > 0 && in_array($mainSectionId, $categoryIds, true)) {
+            return $mainSectionId;
+        }
+
+        return (int) ($categoryIds[0] ?? 0);
     }
 
     /**
@@ -298,18 +364,19 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
             return '';
         }
 
+        $contentType = strtolower(trim((string) ($file['CONTENT_TYPE'] ?? '')));
+        if ($contentType !== '' && !in_array($contentType, self::ALLOWED_PICTURE_MIME, true)) {
+            return '';
+        }
+
         $fileSize = (int) ($file['FILE_SIZE'] ?? 0);
-        if ($fileSize > self::PICTURE_MAX_FILE_BYTES) {
+        if ($fileSize <= 0 || $fileSize > self::PICTURE_MAX_FILE_BYTES) {
             return '';
         }
 
         $width = (int) ($file['WIDTH'] ?? 0);
         $height = (int) ($file['HEIGHT'] ?? 0);
-        if ($width <= 0 || $height <= 0) {
-            return '';
-        }
-
-        if ($width < self::PICTURE_MIN_SIDE || $height < self::PICTURE_MIN_SIDE) {
+        if (!$this->pictureDimensionsAreAcceptable($width, $height)) {
             return '';
         }
 
@@ -332,8 +399,7 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
             $resizedWidth = (int) ($resized['width'] ?? 0);
             $resizedHeight = (int) ($resized['height'] ?? 0);
             if (
-                $resizedWidth < self::PICTURE_MIN_SIDE
-                || $resizedHeight < self::PICTURE_MIN_SIDE
+                !$this->pictureDimensionsAreAcceptable($resizedWidth, $resizedHeight)
                 || max($resizedWidth, $resizedHeight) > self::PICTURE_MAX_SIDE
             ) {
                 return '';
@@ -344,9 +410,66 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
             if (!in_array($resizedExt, self::ALLOWED_PICTURE_EXTENSIONS, true)) {
                 return '';
             }
+
+            if (!$this->resizedPictureFileIsAcceptable($srcPath)) {
+                return '';
+            }
         }
 
         return $this->toHttpsAbsoluteUrl($srcPath, $siteUrl);
+    }
+
+    private function pictureDimensionsAreAcceptable(int $width, int $height): bool
+    {
+        if ($width <= 0 || $height <= 0) {
+            return false;
+        }
+
+        $shortSide = min($width, $height);
+        $longSide = max($width, $height);
+
+        return $shortSide >= self::PICTURE_MIN_SHORT_SIDE && $longSide >= self::PICTURE_MIN_LONG_SIDE;
+    }
+
+    private function resizedPictureFileIsAcceptable(string $srcPath): bool
+    {
+        $absolute = $this->resolveLocalFilePath($srcPath);
+        if ($absolute === '' || !is_file($absolute)) {
+            return false;
+        }
+
+        $size = filesize($absolute);
+        if ($size === false || $size <= 0 || $size > self::PICTURE_MAX_FILE_BYTES) {
+            return false;
+        }
+
+        $info = @getimagesize($absolute);
+        if (!is_array($info)) {
+            return false;
+        }
+
+        $mime = strtolower((string) ($info['mime'] ?? ''));
+
+        return in_array($mime, self::ALLOWED_PICTURE_MIME, true);
+    }
+
+    private function resolveLocalFilePath(string $srcPath): string
+    {
+        $srcPath = trim($srcPath);
+        if ($srcPath === '') {
+            return '';
+        }
+
+        if (preg_match('#^https?://#i', $srcPath) === 1) {
+            return '';
+        }
+
+        $docRoot = rtrim(str_replace('\\', '/', (string) ($_SERVER['DOCUMENT_ROOT'] ?? '')), '/');
+        if ($docRoot === '') {
+            return '';
+        }
+
+        return $docRoot . '/' . ltrim($srcPath, '/');
     }
 
     private function toHttpsAbsoluteUrl(string $path, string $siteUrl): string
@@ -387,6 +510,7 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
 
         $plain = html_entity_decode(strip_tags($raw), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $plain = str_replace("\u{00A0}", ' ', $plain);
+        $plain = self::stripControlChars($plain);
         $plain = preg_replace('/\s+/u', ' ', $plain) ?? $plain;
         $plain = trim($plain);
 
@@ -396,24 +520,23 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
     private function ensureUniqueName(string $name, int $productId, string $article): string
     {
         $candidate = $name;
-        $key = $this->normalizeUniqueKey($candidate);
-        if (!isset($this->usedNames[$key])) {
-            $this->usedNames[$key] = true;
-
+        if ($this->rememberUnique($this->usedNames, $candidate)) {
             return $candidate;
         }
 
-        $suffix = $article !== '' ? ' [' . $article . ']' : ' [#' . $productId . ']';
-        $candidate = $name . $suffix;
-        $key = $this->normalizeUniqueKey($candidate);
-        if (!isset($this->usedNames[$key])) {
-            $this->usedNames[$key] = true;
-
-            return $candidate;
+        if ($article !== '') {
+            $candidate = $name . ' [' . $article . ']';
+            if ($this->rememberUnique($this->usedNames, $candidate)) {
+                return $candidate;
+            }
         }
 
-        $candidate = $name . ' [#' . $productId . ']';
-        $this->usedNames[$this->normalizeUniqueKey($candidate)] = true;
+        $n = 0;
+        do {
+            $suffix = $n === 0 ? ' [#' . $productId . ']' : ' [#' . $productId . '-' . $n . ']';
+            $candidate = $name . $suffix;
+            $n++;
+        } while (!$this->rememberUnique($this->usedNames, $candidate) && $n < 1000);
 
         return $candidate;
     }
@@ -429,19 +552,34 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
         }
 
         $candidate = $description;
-        $key = $this->normalizeUniqueKey($candidate);
-        if (!isset($this->usedDescriptions[$key])) {
-            $this->usedDescriptions[$key] = true;
-
+        if ($this->rememberUnique($this->usedDescriptions, $candidate)) {
             return $candidate;
         }
 
-        $suffix = ' #' . $productId;
-        $baseMax = max(1, $this->descriptionMaxLength - mb_strlen($suffix, 'UTF-8'));
-        $candidate = $this->truncateAtWordBoundary($description, $baseMax) . $suffix;
-        $this->usedDescriptions[$this->normalizeUniqueKey($candidate)] = true;
+        $n = 0;
+        do {
+            $suffix = $n === 0 ? ' #' . $productId : ' #' . $productId . '-' . $n;
+            $baseMax = max(1, $this->descriptionMaxLength - mb_strlen($suffix, 'UTF-8'));
+            $candidate = $this->truncateAtWordBoundary($description, $baseMax) . $suffix;
+            $n++;
+        } while (!$this->rememberUnique($this->usedDescriptions, $candidate) && $n < 1000);
 
         return $candidate;
+    }
+
+    /**
+     * @param array<string, true> $used
+     */
+    private function rememberUnique(array &$used, string $value): bool
+    {
+        $key = $this->normalizeUniqueKey($value);
+        if ($key === '' || isset($used[$key])) {
+            return false;
+        }
+
+        $used[$key] = true;
+
+        return true;
     }
 
     private function normalizeUniqueKey(string $value): string
@@ -473,6 +611,45 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
         $slice = preg_replace('/[\s,.;:!\-–—]+$/u', '', $slice) ?? $slice;
 
         return $slice;
+    }
+
+    /**
+     * Яндекс запрещает ASCII 0–31, кроме TAB/LF/CR.
+     */
+    private static function stripControlChars(string $value): string
+    {
+        if ($value === '') {
+            return '';
+        }
+
+        return preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $value) ?? $value;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function buildExportWarnings(): array
+    {
+        $warnings = [];
+        if ($this->offersBudgetExhausted) {
+            $warnings[] = 'Достигнут лимит размера фида 15 МБ: в файл не попали '
+                . $this->offersSkippedByBudget
+                . ' элемент(ов) каталога (обход по ID).';
+        }
+        if ($this->feedOversize) {
+            $warnings[] = 'Итоговый файл фида больше 15 МБ (' . $this->feedBytes . ' байт).';
+        }
+
+        return $warnings;
+    }
+
+    private function logExportWarnings(string $absoluteFilePath): void
+    {
+        foreach ($this->buildExportWarnings() as $warning) {
+            if (function_exists('AddMessage2Log')) {
+                AddMessage2Log($warning . ' File: ' . $absoluteFilePath, 'dnk.rocketdata_feed');
+            }
+        }
     }
 
     private function resolveBaseCurrency(): string

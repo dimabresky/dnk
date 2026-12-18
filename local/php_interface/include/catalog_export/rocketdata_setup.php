@@ -21,10 +21,8 @@ $strCatalogDefaultFolder = COption::GetOptionString("catalog", "export_default_p
 
 $arSetupErrors = array();
 
-if (!isset($USE_HTTPS) || $USE_HTTPS === '')
-{
-	$USE_HTTPS = 'Y';
-}
+// Площадки принимают только https-ссылки: профиль всегда пишет https.
+$USE_HTTPS = 'Y';
 
 if (!isset($DESCRIPTION_MAX_LENGTH) || $DESCRIPTION_MAX_LENGTH === '')
 {
@@ -41,10 +39,9 @@ if (($ACTION == 'EXPORT_EDIT' || $ACTION == 'EXPORT_COPY') && $STEP == 1)
 		$SETUP_PROFILE_NAME = $arOldSetupVars['SETUP_PROFILE_NAME'];
 	if (isset($arOldSetupVars['SETUP_SERVER_NAME']))
 		$SETUP_SERVER_NAME = $arOldSetupVars['SETUP_SERVER_NAME'];
-	if (isset($arOldSetupVars['USE_HTTPS']))
-		$USE_HTTPS = $arOldSetupVars['USE_HTTPS'];
 	if (isset($arOldSetupVars['DESCRIPTION_MAX_LENGTH']))
 		$DESCRIPTION_MAX_LENGTH = $arOldSetupVars['DESCRIPTION_MAX_LENGTH'];
+	$USE_HTTPS = 'Y';
 }
 
 if ($STEP > 1)
@@ -69,8 +66,7 @@ if ($STEP > 1)
 		}
 	}
 
-	if (!isset($USE_HTTPS) || $USE_HTTPS != 'Y')
-		$USE_HTTPS = 'N';
+	$USE_HTTPS = 'Y';
 
 	$DESCRIPTION_MAX_LENGTH = (int)$DESCRIPTION_MAX_LENGTH;
 	if ($DESCRIPTION_MAX_LENGTH < 1)
@@ -225,8 +221,9 @@ if ($STEP==1)
 <tr>
 	<td width="40%">Использовать HTTPS</td>
 	<td width="60%">
-		<input type="hidden" name="USE_HTTPS" value="N">
-		<input type="checkbox" name="USE_HTTPS" value="Y"<? echo ($USE_HTTPS == 'Y' ? ' checked' : ''); ?>>
+		<input type="hidden" name="USE_HTTPS" value="Y">
+		<strong>всегда HTTPS</strong>
+		<br><small>Яндекс, Google и 2ГИС принимают только ссылки https:// на товары и изображения.</small>
 	</td>
 </tr>
 <tr>
