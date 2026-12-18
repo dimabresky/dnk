@@ -70,3 +70,6 @@ $bytes = is_file($absolutePath) ? filesize($absolutePath) : 0;
 fwrite(STDOUT, "Feed generated: {$absolutePath}\n");
 fwrite(STDOUT, "Offers: {$count}\n");
 fwrite(STDOUT, 'Size: ' . ($bytes !== false ? $bytes : 0) . " bytes\n");
+foreach (RocketDataYmlFeedExporter::getLastExportWarnings() as $warning) {
+    fwrite(STDERR, $warning . "\n");
+}

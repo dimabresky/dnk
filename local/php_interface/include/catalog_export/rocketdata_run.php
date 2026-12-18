@@ -40,7 +40,8 @@ if ($USER->IsAuthorized())
 
 $strExportErrorMessage = '';
 
-$usedProtocol = (isset($USE_HTTPS) && $USE_HTTPS == 'Y' ? 'https://' : 'http://');
+$usedProtocol = 'https://';
+$USE_HTTPS = 'Y';
 $SETUP_SERVER_NAME = isset($SETUP_SERVER_NAME) ? trim((string)$SETUP_SERVER_NAME) : '';
 $DESCRIPTION_MAX_LENGTH = isset($DESCRIPTION_MAX_LENGTH) ? (int)$DESCRIPTION_MAX_LENGTH : 300;
 if ($DESCRIPTION_MAX_LENGTH < 1)
@@ -112,6 +113,10 @@ if ($strExportErrorMessage == '')
 			$shopName,
 			$DESCRIPTION_MAX_LENGTH
 		);
+		foreach (RocketDataYmlFeedExporter::getLastExportWarnings() as $warning)
+		{
+			$strExportErrorMessage .= $warning."\n";
+		}
 	}
 	catch (Throwable $e)
 	{
