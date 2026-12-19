@@ -23,6 +23,8 @@ final class ReviewBonusQueueAgent
 {
     private const CATALOG_COMMENTS_URL = 'catalog_comments';
 
+    private const AUDIT_TYPE = 'DNK_REVIEW_BONUS_QUEUE';
+
     public static function runReviewBonusQueueAgent(): string
     {
         $return = "\\Dnk\\PhpInterface\\ReviewBonusQueueAgent::runReviewBonusQueueAgent();";
@@ -38,6 +40,38 @@ final class ReviewBonusQueueAgent
             return $return;
         }
 
+        $lock = Utils::acquireAgentLock('review_bonus_queue');
+        if ($lock['handle'] === null) {
+            if ($lock['reason'] !== 'busy') {
+                Utils::logAgentEvent(
+                    self::AUDIT_TYPE . '_LOCK',
+                    'WARNING',
+                    'ReviewBonusQueueAgent lock unavailable',
+                    '',
+                    ['reason' => $lock['reason']]
+                );
+            }
+
+            return $return;
+        }
+
+        try {
+            self::processQueue($endpoint);
+        } catch (\Throwable $e) {
+            Utils::logAgentEvent(
+                self::AUDIT_TYPE . '_EXCEPTION',
+                'ERROR',
+                'ReviewBonusQueueAgent uncaught exception: ' . $e->getMessage()
+            );
+        } finally {
+            Utils::releaseAgentLock($lock['handle']);
+        }
+
+        return $return;
+    }
+
+    private static function processQueue(string $endpoint): void
+    {
         $batch = defined('DNK_REVIEW_BONUS_QUEUE_BATCH')
             ? (int)DNK_REVIEW_BONUS_QUEUE_BATCH
             : 10;
@@ -64,28 +98,40 @@ final class ReviewBonusQueueAgent
             $rows[] = $row;
         }
         if ($rows === []) {
-            return $return;
+            return;
         }
 
         $blogId = self::resolveCatalogBlogId();
         if ($blogId === null) {
             foreach ($rows as $row) {
-                self::fail((int)$row['ID'], (int)$row['ATTEMPTS'], $maxAttempts, 'blog_not_found');
+                self::fail(
+                    (int)$row['ID'],
+                    (int)$row['USER_ID'],
+                    (int)$row['ATTEMPTS'],
+                    $maxAttempts,
+                    'blog_not_found'
+                );
             }
 
-            return $return;
+            return;
         }
 
         $postIds = self::collectPostIds($blogId);
         if ($postIds === []) {
             foreach ($rows as $row) {
-                self::fail((int)$row['ID'], (int)$row['ATTEMPTS'], $maxAttempts, 'no_blog_posts');
+                self::fail(
+                    (int)$row['ID'],
+                    (int)$row['USER_ID'],
+                    (int)$row['ATTEMPTS'],
+                    $maxAttempts,
+                    'no_blog_posts'
+                );
             }
 
-            return $return;
+            return;
         }
 
-        /** @var list<array{id: int, attempts: int, phone: string, reviewsCount: int, maxCommentId: int}> $clients */
+        /** @var list<array{id: int, userId: int, attempts: int, phone: string, reviewsCount: int, maxCommentId: int}> $clients */
         $clients = [];
         foreach ($rows as $row) {
             $id = (int)$row['ID'];
@@ -95,7 +141,7 @@ final class ReviewBonusQueueAgent
 
             $phone = self::resolvePhone($userId);
             if ($phone === '') {
-                self::fail($id, $attempts, $maxAttempts, 'no_phone');
+                self::fail($id, $userId, $attempts, $maxAttempts, 'no_phone');
                 continue;
             }
 
@@ -110,6 +156,7 @@ final class ReviewBonusQueueAgent
 
             $clients[] = [
                 'id' => $id,
+                'userId' => $userId,
                 'attempts' => $attempts,
                 'phone' => $phone,
                 'reviewsCount' => $reviews['count'],
@@ -118,7 +165,7 @@ final class ReviewBonusQueueAgent
         }
 
         if ($clients === []) {
-            return $return;
+            return;
         }
 
         $payloadClients = [];
@@ -138,17 +185,30 @@ final class ReviewBonusQueueAgent
         );
         if ($body === false) {
             foreach ($clients as $client) {
-                self::fail($client['id'], $client['attempts'], $maxAttempts, 'json_encode_failed');
+                self::fail(
+                    $client['id'],
+                    $client['userId'],
+                    $client['attempts'],
+                    $maxAttempts,
+                    'json_encode_failed'
+                );
             }
 
-            return $return;
+            return;
         }
 
         $sendResult = self::sendPayload($endpoint, $body);
         $now = new DateTime();
         foreach ($clients as $client) {
             if (!$sendResult['ok']) {
-                self::fail($client['id'], $client['attempts'], $maxAttempts, $sendResult['error']);
+                self::fail(
+                    $client['id'],
+                    $client['userId'],
+                    $client['attempts'],
+                    $maxAttempts,
+                    $sendResult['error'],
+                    $sendResult['http_status']
+                );
                 continue;
             }
 
@@ -161,8 +221,6 @@ final class ReviewBonusQueueAgent
                 'DATE_UPDATE' => $now,
             ]);
         }
-
-        return $return;
     }
 
     private static function resolvePhone(int $userId): string
@@ -250,21 +308,48 @@ final class ReviewBonusQueueAgent
         return ['count' => $count, 'maxId' => $maxId];
     }
 
-    private static function fail(int $id, int $attempts, int $maxAttempts, string $error): void
-    {
+    private static function fail(
+        int $id,
+        int $userId,
+        int $attempts,
+        int $maxAttempts,
+        string $error,
+        ?int $httpStatus = null
+    ): void {
         $attempts++;
+        $exhausted = $attempts >= $maxAttempts;
         ReviewBonusQueueTable::update($id, [
-            'STATUS' => $attempts >= $maxAttempts
+            'STATUS' => $exhausted
                 ? ReviewBonusQueueTable::STATUS_ERROR
                 : ReviewBonusQueueTable::STATUS_PENDING,
             'ATTEMPTS' => $attempts,
             'LAST_ERROR' => mb_substr($error, 0, 500),
             'DATE_UPDATE' => new DateTime(),
         ]);
+
+        $context = [
+            'queue_id' => $id,
+            'user_id' => $userId,
+            'attempts' => $attempts,
+            'error' => $error,
+        ];
+        if ($httpStatus !== null) {
+            $context['http_status'] = $httpStatus;
+        }
+
+        Utils::logAgentEvent(
+            $exhausted ? self::AUDIT_TYPE . '_EXHAUSTED' : self::AUDIT_TYPE . '_FAIL',
+            $exhausted ? 'ERROR' : 'WARNING',
+            $exhausted
+                ? 'Review bonus queue retries exhausted'
+                : 'Review bonus queue failure',
+            (string)$userId,
+            $context
+        );
     }
 
     /**
-     * @return array{ok: bool, error: string}
+     * @return array{ok: bool, error: string, http_status: int|null}
      */
     private static function sendPayload(string $url, string $body): array
     {
@@ -285,7 +370,11 @@ final class ReviewBonusQueueAgent
         try {
             $response = $http->post($url, $body);
         } catch (\Throwable $e) {
-            return ['ok' => false, 'error' => $e->getMessage()];
+            return [
+                'ok' => false,
+                'error' => $e->getMessage(),
+                'http_status' => null,
+            ];
         }
 
         $status = $http->getStatus();
@@ -296,19 +385,31 @@ final class ReviewBonusQueueAgent
                 $err .= ': ' . mb_substr($responseStr, 0, 500);
             }
 
-            return ['ok' => false, 'error' => $err];
+            return [
+                'ok' => false,
+                'error' => $err,
+                'http_status' => $status,
+            ];
         }
 
         $decoded = json_decode($responseStr, true);
         if (!is_array($decoded)) {
-            return ['ok' => false, 'error' => 'invalid_json'];
+            return [
+                'ok' => false,
+                'error' => 'invalid_json',
+                'http_status' => $status,
+            ];
         }
 
         if (($decoded['success'] ?? false) !== true) {
-            return ['ok' => false, 'error' => self::formatApiError($decoded)];
+            return [
+                'ok' => false,
+                'error' => self::formatApiError($decoded),
+                'http_status' => $status,
+            ];
         }
 
-        return ['ok' => true, 'error' => ''];
+        return ['ok' => true, 'error' => '', 'http_status' => $status];
     }
 
     /**
