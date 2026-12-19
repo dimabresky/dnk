@@ -426,6 +426,116 @@ final class Utils
     }
 
     /**
+     * Non-blocking flock for cron/agent mutual exclusion (same idea as FeedPictureAgent).
+     * Lock file: `{DOCUMENT_ROOT}/upload/tmp/dnk_agent_locks/{name}.lock`, or sys temp if no doc root.
+     *
+     * @return array{handle: resource|null, reason: string} reason is `busy` when another process holds the lock
+     */
+    public static function acquireAgentLock(string $lockName): array
+    {
+        $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', $lockName) ?? '';
+        if ($safeName === '') {
+            $safeName = 'agent';
+        }
+
+        $docRoot = rtrim(str_replace('\\', '/', (string)($_SERVER['DOCUMENT_ROOT'] ?? '')), '/');
+        if ($docRoot !== '') {
+            $dir = $docRoot . '/upload/tmp/dnk_agent_locks';
+        } else {
+            $dir = rtrim(str_replace('\\', '/', sys_get_temp_dir()), '/') . '/dnk_agent_locks';
+        }
+
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+            return ['handle' => null, 'reason' => 'cannot create ' . $dir];
+        }
+
+        $lockPath = $dir . '/' . $safeName . '.lock';
+        $lockFh = fopen($lockPath, 'c+');
+        if ($lockFh === false) {
+            return ['handle' => null, 'reason' => 'cannot open ' . $lockPath];
+        }
+
+        if (!flock($lockFh, LOCK_EX | LOCK_NB)) {
+            fclose($lockFh);
+
+            return ['handle' => null, 'reason' => 'busy'];
+        }
+
+        return ['handle' => $lockFh, 'reason' => ''];
+    }
+
+    /**
+     * @param resource|null $handle
+     */
+    public static function releaseAgentLock($handle): void
+    {
+        if (!is_resource($handle)) {
+            return;
+        }
+
+        flock($handle, LOCK_UN);
+        fclose($handle);
+    }
+
+    /**
+     * Write an agent/queue error to Bitrix event log without secrets in DESCRIPTION.
+     *
+     * @param array<string, scalar|null> $context Safe key/value context (ids, http status, short errors)
+     */
+    public static function logAgentEvent(
+        string $auditTypeId,
+        string $severity,
+        string $description,
+        string $itemId = '',
+        array $context = []
+    ): void {
+        $severity = strtoupper(trim($severity));
+        if (!in_array($severity, ['ERROR', 'WARNING', 'INFO', 'SECURITY'], true)) {
+            $severity = 'ERROR';
+        }
+
+        $safeDescription = self::sanitizeAgentLogMessage($description);
+        if ($context !== []) {
+            $parts = [];
+            foreach ($context as $key => $value) {
+                if ($value === null || $value === '') {
+                    continue;
+                }
+                $parts[] = $key . '=' . self::sanitizeAgentLogMessage((string)$value);
+            }
+            if ($parts !== []) {
+                $safeDescription .= ' [' . implode('; ', $parts) . ']';
+            }
+        }
+
+        $safeDescription = mb_substr($safeDescription, 0, 2000);
+
+        \CEventLog::Add([
+            'SEVERITY' => $severity,
+            'AUDIT_TYPE_ID' => $auditTypeId,
+            'MODULE_ID' => 'dnk',
+            'ITEM_ID' => $itemId !== '' ? $itemId : '0',
+            'DESCRIPTION' => $safeDescription,
+        ]);
+    }
+
+    /**
+     * Strip passwords, tokens, API keys and Authorization values from log text.
+     */
+    public static function sanitizeAgentLogMessage(string $message): string
+    {
+        $message = preg_replace(
+            '/(?i)\b(password|passwd|pwd|pass|token|api[_-]?key|secret|authorization)\b\s*[:=]\s*\S+/',
+            '$1=***',
+            $message
+        ) ?? $message;
+        $message = preg_replace('/(?i)\bBearer\s+\S+/', 'Bearer ***', $message) ?? $message;
+        $message = preg_replace('/(?i)\bBasic\s+[A-Za-z0-9+\/=]+/', 'Basic ***', $message) ?? $message;
+
+        return $message;
+    }
+
+    /**
      * Запрет HTTP-доступа к каталогу логов импорта бонусов (Apache 2.2).
      */
     private static function ensureBonusImportLogDirHtaccess(string $logDir): void
