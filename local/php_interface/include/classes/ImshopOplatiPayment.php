@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Dnk\PhpInterface;
 
+use Bitrix\Main\Config\Option;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Main\Web\HttpClient;
 use Bitrix\Main\Web\Json;
@@ -157,7 +158,7 @@ final class ImshopOplatiPayment
     {
         $config = $this->cashboxConfig();
         if ($config === null) {
-            return ['error' => 'Не заданы параметры кассы Оплати (DNK_IMSHOP_OPLATI_API_URL, DNK_IMSHOP_OPLATI_REG_NUM, DNK_IMSHOP_OPLATI_PASSWORD)'];
+            return ['error' => 'Не заданы параметры кассы Оплати: задайте все три DNK_IMSHOP_OPLATI_* в .env либо заполните requestUrl/regnum/password в настройках модуля oplati.paysystem'];
         }
 
         $siteUrl = $this->siteUrl();
@@ -189,6 +190,9 @@ final class ImshopOplatiPayment
     }
 
     /**
+     * Resolve cashbox credentials from .env overrides or oplati.paysystem module options.
+     * Sources are never mixed: either all three from .env, or (when all .env are empty) all three from module options.
+     *
      * @return array{apiUrl: string, regNum: string, password: string}|null
      */
     private function cashboxConfig(): ?array
@@ -202,6 +206,14 @@ final class ImshopOplatiPayment
         $password = defined('DNK_IMSHOP_OPLATI_PASSWORD')
             ? trim((string) DNK_IMSHOP_OPLATI_PASSWORD)
             : '';
+
+        if ($apiUrl === '' && $regNum === '' && $password === '') {
+            $apiUrl = rtrim(trim((string) Option::get('oplati.paysystem', 'requestUrl')), '/');
+            $regNum = trim((string) Option::get('oplati.paysystem', 'regnum'));
+            $password = trim((string) Option::get('oplati.paysystem', 'password'));
+        } elseif ($apiUrl === '' || $regNum === '' || $password === '') {
+            return null;
+        }
 
         if ($apiUrl === '' || $regNum === '' || $password === '') {
             return null;
