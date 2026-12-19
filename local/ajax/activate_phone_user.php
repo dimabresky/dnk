@@ -12,9 +12,13 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_be
 
 use Bitrix\Main\UserPhoneAuthTable;
 use Bitrix\Main\UserTable;
-use CUser;
 
 header('Content-Type: application/json; charset=UTF-8');
+
+/**
+ * Neutral error for all auth failures so responses do not leak whether a phone is registered.
+ */
+$neutralError = 'Activation failed';
 
 $response = [
     'success' => false,
@@ -40,35 +44,37 @@ if ($phoneNumber === '' || $smsCode === '') {
 }
 
 $phoneAuthRow = UserPhoneAuthTable::getList([
-    'select' => ['USER_ID'],
+    'select' => ['USER_ID', 'CONFIRMED'],
     'filter' => ['=PHONE_NUMBER' => $phoneNumber],
     'limit' => 1,
 ])->fetch();
 
 if (!is_array($phoneAuthRow) || (int) ($phoneAuthRow['USER_ID'] ?? 0) <= 0) {
-    $response['error'] = 'User not found';
+    $response['error'] = $neutralError;
     echo json_encode($response);
     require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_after.php';
     return;
 }
 
 $userIdFromPhone = (int) $phoneAuthRow['USER_ID'];
-$userIdVerified = (int) CUser::VerifyPhoneCode($phoneNumber, $smsCode);
+$phoneConfirmed = (string) ($phoneAuthRow['CONFIRMED'] ?? 'N') === 'Y';
 
-if ($userIdVerified <= 0 || $userIdVerified !== $userIdFromPhone) {
-    $response['error'] = 'Invalid code';
+$userRow = UserTable::getRow([
+    'select' => ['ID', 'ACTIVE', 'LAST_LOGIN'],
+    'filter' => ['=ID' => $userIdFromPhone],
+]);
+
+if (!is_array($userRow)) {
+    $response['error'] = $neutralError;
     echo json_encode($response);
     require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_after.php';
     return;
 }
 
-$userRow = UserTable::getRow([
-    'select' => ['ID', 'ACTIVE'],
-    'filter' => ['=ID' => $userIdVerified],
-]);
+$userIdVerified = (int) \CUser::VerifyPhoneCode($phoneNumber, $smsCode);
 
-if (!is_array($userRow)) {
-    $response['error'] = 'User not found';
+if ($userIdVerified <= 0 || $userIdVerified !== $userIdFromPhone) {
+    $response['error'] = $neutralError;
     echo json_encode($response);
     require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_after.php';
     return;
@@ -78,11 +84,24 @@ $activated = false;
 $isActive = (string) ($userRow['ACTIVE'] ?? 'N') === 'Y';
 
 if (!$isActive) {
-    $cUser = new CUser();
+    // Pending phone registration: inactive, never logged in, phone not confirmed yet.
+    // Admin-blocked accounts typically have LAST_LOGIN and/or already confirmed phone.
+    $lastLogin = $userRow['LAST_LOGIN'] ?? null;
+    $hasLastLogin = $lastLogin !== null && (string) $lastLogin !== '' && (string) $lastLogin !== '0000-00-00 00:00:00';
+    $awaitingPhoneConfirmation = !$phoneConfirmed && !$hasLastLogin;
+
+    if (!$awaitingPhoneConfirmation) {
+        $response['error'] = $neutralError;
+        echo json_encode($response);
+        require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_after.php';
+        return;
+    }
+
+    $cUser = new \CUser();
     if ($cUser->Update($userIdVerified, ['ACTIVE' => 'Y'])) {
         $activated = true;
     } else {
-        $response['error'] = trim(strip_tags((string) $cUser->LAST_ERROR)) ?: 'Activation failed';
+        $response['error'] = $neutralError;
         echo json_encode($response);
         require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_after.php';
         return;
