@@ -22,6 +22,7 @@ $MESS['DNK_CERT_BUY_ERR_NEED_AUTH'] = 'Для оформления заявки 
 $MESS['DNK_CERT_BUY_ERR_ALREADY_AUTH'] = 'Вы уже авторизованы.';
 $MESS['DNK_CERT_BUY_ERR_PHONE_AUTH_OFF'] = 'Авторизация по телефону временно недоступна.';
 $MESS['DNK_CERT_BUY_ERR_SMS_SEND'] = 'Не удалось отправить SMS-код. Попробуйте позже.';
+$MESS['DNK_CERT_BUY_ERR_RATE_LIMIT'] = 'Слишком много попыток отправки SMS. Подождите и попробуйте позже.';
 $MESS['DNK_CERT_BUY_ERR_SMS_VERIFY'] = 'Неверный или просроченный код из SMS.';
 $MESS['DNK_CERT_BUY_ERR_SMS_CODE'] = 'Введите код из SMS.';
 $MESS['DNK_CERT_BUY_ERR_PHONE_LOOKUP'] = 'Не удалось проверить номер телефона.';

@@ -108,6 +108,16 @@ if ($action === 'send') {
     }
 
     if (!($smsResult['ok'] ?? false)) {
+        if (!empty($smsResult['rateLimited'])) {
+            http_response_code(429);
+            $respond([
+                'success' => false,
+                'error' => (string)($smsResult['message'] ?? 'Слишком много попыток отправки SMS. Подождите и попробуйте позже.'),
+                'retryAfter' => (int)($smsResult['retryAfter'] ?? 0),
+            ]);
+            return;
+        }
+
         $error = 'Не удалось отправить SMS. Попробуйте ещё раз.';
         if (!empty($smsResult['registerMessage'])) {
             $error = (string)$smsResult['registerMessage'];
