@@ -146,6 +146,9 @@ final class PhoneSmsAuth
      *     phoneMasked?: string,
      *     error?: string,
      *     alreadySent?: bool,
+     *     rateLimited?: bool,
+     *     retryAfter?: int,
+     *     message?: string,
      *     smsErrors?: list<string>
      * }
      */
@@ -173,6 +176,18 @@ final class PhoneSmsAuth
 
         $smsCode = '';
         if ($bGenerate) {
+            $rateLimit = RateLimiter::assertSmsSendAllowed();
+            if (!($rateLimit['allowed'] ?? false)) {
+                return [
+                    'ok' => false,
+                    'error' => 'rate_limited',
+                    'rateLimited' => true,
+                    'retryAfter' => (int)($rateLimit['retryAfter'] ?? 0),
+                    'message' => (string)($rateLimit['message'] ?? ''),
+                    'smsErrors' => [(string)($rateLimit['message'] ?? '')],
+                ];
+            }
+
             $generated = \CUser::GeneratePhoneCode($userId);
             if (!is_array($generated) || count($generated) < 2) {
                 return ['ok' => false, 'error' => 'code_generate_failed'];

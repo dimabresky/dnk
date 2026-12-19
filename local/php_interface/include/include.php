@@ -6,6 +6,7 @@ use Dnk\PhpInterface\BasketBonusService;
 use Dnk\PhpInterface\BonusAccrualEvents;
 use Dnk\PhpInterface\BonusDisplayEvents;
 use Dnk\PhpInterface\PhoneSmsAuth;
+use Dnk\PhpInterface\RateLimiter;
 use Dnk\PhpInterface\CheckoutOrderPropEvents;
 use Dnk\PhpInterface\CheckoutPhoneConfirmEvents;
 use Dnk\PhpInterface\CheckoutPickupEvents;
@@ -74,6 +75,7 @@ Loader::registerAutoLoadClasses(null, [
     BasketBonusService::class => $classesPath . '/BasketBonusService.php',
     BasketBonusEvents::class => $classesPath . '/BasketBonusEvents.php',
     PhoneSmsAuth::class => $classesPath . '/PhoneSmsAuth.php',
+    RateLimiter::class => $classesPath . '/RateLimiter.php',
     CheckoutOrderPropEvents::class => $classesPath . '/CheckoutOrderPropEvents.php',
     CheckoutPhoneConfirmEvents::class => $classesPath . '/CheckoutPhoneConfirmEvents.php',
     CheckoutPickupEvents::class => $classesPath . '/CheckoutPickupEvents.php',
