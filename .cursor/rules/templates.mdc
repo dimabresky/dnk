@@ -1,0 +1,13 @@
+---
+description: Bitrix / Aspro component templates and site CSS
+globs:
+  - bitrix/templates/**
+  - local/components/**/templates/**
+alwaysApply: false
+---
+
+- Do **not** manually include `./script.js`, `./style.css`, or lang files — Bitrix loads them automatically.
+- Add CSS in the template’s **`style.css`** (not `styles.css`), or in `bitrix/templates/aspro-premier_copy/css/custom.css` / `bitrix/templates/aspro-premier-mobile_copy/css/custom.css`.
+- Same markup for desktop and mobile → one template under `bitrix/templates/.default/components/<namespace>/<component>/<template>/`; site-specific dirs only when they must diverge.
+- Keep business logic out of templates / `result_modifier.php`; prepare data in the component, domain work in php_interface or modules.
+- Docs: https://dev.1c-bitrix.ru/learning/course/index.php?COURSE_ID=43 — Aspro Premier: https://aspro.ru/docs/course/?COURSE_ID=69

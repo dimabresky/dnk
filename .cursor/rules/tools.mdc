@@ -1,0 +1,12 @@
+---
+description: One-off CLI tools under local/tools
+globs:
+  - local/tools/**
+alwaysApply: false
+---
+
+- `local/tools/` is CLI-only: `.htaccess` has `Require all denied` — do not document or rely on browser `?run=Y` invocation.
+- Run from site root, e.g. `php local/tools/install_certificate_requests_iblock.php`.
+- Keep scripts one-off install / migrate / agent runners — not on the production request path.
+- Prefer Bitrix APIs inside tools; log safely (no secrets); leave `.htaccess` deny rules intact.
+- Docs: https://dev.1c-bitrix.ru/learning/course/index.php?COURSE_ID=43
