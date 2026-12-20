@@ -14,6 +14,12 @@
 
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'phpdbg') {
+    header('HTTP/1.1 403 Forbidden');
+    echo "CLI only.\n";
+    exit(1);
+}
+
 $apply = false;
 $limit = 0;
 $fromId = 0;

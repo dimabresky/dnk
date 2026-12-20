@@ -133,4 +133,7 @@ desktop.ini
 *.log
 *.tmp
 *.temp
+/local/modules/oplati.paysystem/oplati/logs/*
+!/local/modules/oplati.paysystem/oplati/logs/.htaccess
+!/local/modules/oplati.paysystem/oplati/logs/.gitkeep
 

@@ -9,6 +9,8 @@ use Bitrix\Main\Loader;
  */
 final class BonusFetchAgent
 {
+    private const AUDIT_TYPE = 'DNK_BONUS_FETCH_AGENT';
+
     public static function runBonusAgent(): string
     {
         $return = "\\Dnk\\PhpInterface\\BonusFetchAgent::runBonusAgent();";
@@ -17,6 +19,38 @@ final class BonusFetchAgent
             return $return;
         }
 
+        $lock = Utils::acquireAgentLock('bonus_fetch_agent');
+        if ($lock['handle'] === null) {
+            if ($lock['reason'] !== 'busy') {
+                Utils::logAgentEvent(
+                    self::AUDIT_TYPE . '_LOCK',
+                    'WARNING',
+                    'BonusFetchAgent lock unavailable',
+                    '',
+                    ['reason' => $lock['reason']]
+                );
+            }
+
+            return $return;
+        }
+
+        try {
+            self::processImportDir();
+        } catch (\Throwable $e) {
+            Utils::logAgentEvent(
+                self::AUDIT_TYPE . '_EXCEPTION',
+                'ERROR',
+                'BonusFetchAgent uncaught exception: ' . $e->getMessage()
+            );
+        } finally {
+            Utils::releaseAgentLock($lock['handle']);
+        }
+
+        return $return;
+    }
+
+    private static function processImportDir(): void
+    {
         $importDir = defined('DNK_BONUS_CLIENT_IMPORT_DIR')
             ? trim((string)DNK_BONUS_CLIENT_IMPORT_DIR)
             : 'upload/clientbonus';
@@ -26,17 +60,31 @@ final class BonusFetchAgent
 
         $importPath = Utils::resolveDocumentRootSubdir($importDir);
         if (!is_dir($importPath)) {
-            return $return;
+            return;
         }
 
         $files = glob($importPath . '/*.json') ?: [];
         sort($files, SORT_STRING);
 
         foreach ($files as $filePath) {
-            self::processImportFile($filePath, $logDir);
+            try {
+                self::processImportFile($filePath, $logDir);
+            } catch (\Throwable $e) {
+                $basename = basename($filePath);
+                Utils::logClientBonusImportLine(
+                    $logDir,
+                    $basename,
+                    '[error] exception file=' . $basename . ' message=' . $e->getMessage()
+                );
+                Utils::logAgentEvent(
+                    self::AUDIT_TYPE . '_FILE_EXCEPTION',
+                    'ERROR',
+                    'BonusFetchAgent file processing exception: ' . $e->getMessage(),
+                    $basename,
+                    ['file' => $basename]
+                );
+            }
         }
-
-        return $return;
     }
 
     private static function processImportFile(string $filePath, string $logDir): void
@@ -45,6 +93,13 @@ final class BonusFetchAgent
         $content = @file_get_contents($filePath);
         if ($content === false) {
             Utils::logClientBonusImportLine($logDir, $basename, '[error] read_failed file=' . $basename);
+            Utils::logAgentEvent(
+                self::AUDIT_TYPE . '_READ_FAIL',
+                'ERROR',
+                'BonusFetchAgent cannot read import file',
+                $basename,
+                ['file' => $basename]
+            );
 
             return;
         }
@@ -53,6 +108,13 @@ final class BonusFetchAgent
         $decoded = json_decode($content, true);
         if (!is_array($decoded)) {
             Utils::logClientBonusImportLine($logDir, $basename, '[error] invalid_json file=' . $basename);
+            Utils::logAgentEvent(
+                self::AUDIT_TYPE . '_INVALID_JSON',
+                'ERROR',
+                'BonusFetchAgent invalid JSON in import file',
+                $basename,
+                ['file' => $basename]
+            );
 
             return;
         }
@@ -85,38 +147,63 @@ final class BonusFetchAgent
             );
         }
 
+        $userSyncFailed = false;
         foreach ($resolved['found'] as $digits => $userId) {
             $row = $importByDigits[$digits];
-            Utils::replaceDnkImportBonusesForUser($userId, $row['balance']);
-            Utils::syncDnkBonusImportUserLevelFromFile(
-                $userId,
-                $row['client_level'],
-                $row['next_level_cost'],
-                $row['has_client_level'],
-                $row['has_next_level_cost']
-            );
-            Utils::syncDnkBonusImportExpirationFromFile(
-                $userId,
-                $row['expire_date'],
-                $row['expire_amount'],
-                $row['has_expire_date'],
-                $row['has_expire_amount']
-            );
+            try {
+                Utils::replaceDnkImportBonusesForUser($userId, $row['balance']);
+                Utils::syncDnkBonusImportUserLevelFromFile(
+                    $userId,
+                    $row['client_level'],
+                    $row['next_level_cost'],
+                    $row['has_client_level'],
+                    $row['has_next_level_cost']
+                );
+                Utils::syncDnkBonusImportExpirationFromFile(
+                    $userId,
+                    $row['expire_date'],
+                    $row['expire_amount'],
+                    $row['has_expire_date'],
+                    $row['has_expire_amount']
+                );
+            } catch (\Throwable $e) {
+                $userSyncFailed = true;
+                Utils::logClientBonusImportLine(
+                    $logDir,
+                    $basename,
+                    '[error] user_sync_failed user_id=' . $userId . ' phone=' . $digits . ' message=' . $e->getMessage()
+                );
+                Utils::logAgentEvent(
+                    self::AUDIT_TYPE . '_USER_SYNC_FAIL',
+                    'ERROR',
+                    'BonusFetchAgent user bonus sync failed: ' . $e->getMessage(),
+                    (string)$userId,
+                    [
+                        'file' => $basename,
+                        'user_id' => $userId,
+                        'phone' => $digits,
+                    ]
+                );
+            }
         }
 
         Utils::logClientBonusImportLine(
             $logDir,
             $basename,
             sprintf(
-                '[done] file=%s processed=%d not_found=%d ambiguous=%d',
+                '[done] file=%s processed=%d not_found=%d ambiguous=%d user_sync_failed=%s',
                 $basename,
                 count($resolved['found']),
                 count($resolved['not_found']),
-                count($resolved['ambiguous'])
+                count($resolved['ambiguous']),
+                $userSyncFailed ? 'Y' : 'N'
             )
         );
 
-        @unlink($filePath);
+        // Keep the file if any user sync threw — same outcome as an uncaught exception before.
+        if (!$userSyncFailed) {
+            @unlink($filePath);
+        }
     }
 
     /**

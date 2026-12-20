@@ -314,6 +314,20 @@ class DnkCertificateBuyComponent extends CBitrixComponent implements Controllera
         }
 
         if (!($smsResult['ok'] ?? false)) {
+            if (!empty($smsResult['rateLimited'])) {
+                Context::getCurrent()->getResponse()->setStatus(429);
+                $message = trim((string)($smsResult['message'] ?? ''));
+                if ($message === '') {
+                    $message = (string)GetMessage('DNK_CERT_BUY_ERR_RATE_LIMIT');
+                }
+
+                return [
+                    'success' => false,
+                    'errors' => [$message],
+                    'retryAfter' => (int)($smsResult['retryAfter'] ?? 0),
+                ];
+            }
+
             $errors = [GetMessage('DNK_CERT_BUY_ERR_SMS_SEND')];
             if (!empty($smsResult['registerMessage'])) {
                 $errors[] = (string)$smsResult['registerMessage'];

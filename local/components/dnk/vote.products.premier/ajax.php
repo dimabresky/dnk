@@ -1,7 +1,9 @@
 <?
 namespace Dnk\Components;
 
-use Bitrix\Main\Loader,
+use Bitrix\Main\Engine\ActionFilter,
+	Bitrix\Main\Loader,
+	Bitrix\Main\Localization\LanguageTable,
 	Bitrix\Main\Localization\Loc,
 	Bitrix\Sale,
 	Bitrix\Main\SystemException,
@@ -12,30 +14,74 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) die();
 
 require_once $_SERVER['DOCUMENT_ROOT'].SITE_TEMPLATE_PATH.'/vendor/php/solution.php';
 
-$lang = isset($_REQUEST['lang']) ? trim($_REQUEST['lang']) : LANGUAGE_ID;
-Loc::setCurrentLang($lang);
-Loc::loadMessages(__FILE__);
-
 class VoteProductsController extends \Bitrix\Main\Engine\Controller {
+	/**
+	 * Restrict language id to active site languages (fallback: ru/en/by).
+	 */
+	public static function resolveLang(string $lang): string
+	{
+		static $allowedLangs = null;
+
+		if ($allowedLangs === null) {
+			$allowedLangs = [];
+
+			try {
+				$res = LanguageTable::getList([
+					'select' => ['LID'],
+					'filter' => ['=ACTIVE' => 'Y'],
+				]);
+				while ($row = $res->fetch()) {
+					$lid = (string)($row['LID'] ?? '');
+					if ($lid !== '') {
+						$allowedLangs[$lid] = true;
+					}
+				}
+			} catch (\Throwable $e) {
+				$allowedLangs = [];
+			}
+
+			if (!$allowedLangs) {
+				foreach (['ru', 'en', 'by'] as $fallbackLang) {
+					$allowedLangs[$fallbackLang] = true;
+				}
+			}
+		}
+
+		if (isset($allowedLangs[$lang])) {
+			return $lang;
+		}
+
+		$defaultLang = (string)LANGUAGE_ID;
+
+		return isset($allowedLangs[$defaultLang]) ? $defaultLang : (string)array_key_first($allowedLangs);
+	}
+
 	public function configureActions() {
 		return [
 			'ignore' => [
-				'prefilters' => [],
+				'prefilters' => [
+					new ActionFilter\Csrf(),
+				],
 			],
 			'clear' => [
-				'prefilters' => [],
+				'prefilters' => [
+					new ActionFilter\Csrf(),
+				],
 			],
 			'refresh' => [
-				'prefilters' => [],
+				'prefilters' => [
+					new ActionFilter\Csrf(),
+				],
 			],
 		];
 	}
 
-	public function ignoreAction($productId, $siteId, $lang, $sessid) {
+	public function ignoreAction($productId, $siteId, $lang) {
 		$userId = $GLOBALS['USER']->GetID();
+		$lang = static::resolveLang(trim((string)$lang));
+		Loc::setCurrentLang($lang);
 
 		$this->includeModules();
-		$this->checkSession($sessid);
 		$this->checkSite($siteId);
 		$this->checkUser($userId);
 		$this->checkProduct($productId, $userId, $siteId);
@@ -71,11 +117,12 @@ class VoteProductsController extends \Bitrix\Main\Engine\Controller {
 		}
 	}
 
-	public function clearAction($siteId, $lang, $sessid) {
+	public function clearAction($siteId, $lang) {
 		$userId = $GLOBALS['USER']->GetID();
+		$lang = static::resolveLang(trim((string)$lang));
+		Loc::setCurrentLang($lang);
 
 		$this->includeModules();
-		$this->checkSession($sessid);
 		$this->checkSite($siteId);
 		$this->checkUser($userId);
 
@@ -114,9 +161,11 @@ class VoteProductsController extends \Bitrix\Main\Engine\Controller {
 		}
 	}
 
-	public function refreshAction($template, $signedParameters, $siteId, $lang, $sessid) {
-		$this->includeModules();		
-		$this->checkSession($sessid);
+	public function refreshAction($template, $signedParameters, $siteId, $lang) {
+		$lang = static::resolveLang(trim((string)$lang));
+		Loc::setCurrentLang($lang);
+
+		$this->includeModules();
 		$this->checkSite($siteId);
 
 		$componentName = 'dnk:vote.products.premier';
@@ -157,12 +206,6 @@ class VoteProductsController extends \Bitrix\Main\Engine\Controller {
 
 		if (!Loader::includeModule('sale')) {
 			throw new SystemException(Loc::getMessage('VP_C_ERROR_MODULE_SALE_NOT_INSTALLED'));
-		}
-	}
-
-	protected function checkSession($sessid) {
-		if ($sessid !== bitrix_sessid()) {
-			throw new SystemException(Loc::getMessage('VP_C_ERROR_BAD_SESSID'));
 		}
 	}
 
@@ -293,3 +336,7 @@ class VoteProductsController extends \Bitrix\Main\Engine\Controller {
 		return $productsIds;
 	}
 }
+
+$lang = VoteProductsController::resolveLang(isset($_REQUEST['lang']) ? trim((string)$_REQUEST['lang']) : (string)LANGUAGE_ID);
+Loc::setCurrentLang($lang);
+Loc::loadMessages(__FILE__);
