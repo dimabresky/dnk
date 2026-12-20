@@ -4,17 +4,80 @@ declare(strict_types=1);
 
 namespace Dnk\PhpInterface;
 
+use Bitrix\Main\Loader;
+use Bitrix\Sale\Delivery\Services\Manager;
+
 /**
  * Общая сборка точки IMSHOP из строки ПВЗ Европочты или Белпочты.
  */
 abstract class ImshopPostalPickup
 {
+    /** @var array<int, string|null> Normalized CLASS_NAME (or null) per delivery id within the request. */
+    private static array $deliveryClassNameCache = [];
+
     abstract public static function supports(int $deliveryId): bool;
 
     /**
      * @return list<array<string, mixed>>
      */
     abstract public static function locations(string $town): array;
+
+    /**
+     * Whether Bitrix delivery service $deliveryId uses the given profile CLASS_NAME.
+     * Lookup is cached per delivery id for the current request (IMSHOP deliveries webhook).
+     */
+    protected static function matchesDeliveryClass(int $deliveryId, string $expectedClass): bool
+    {
+        if ($deliveryId <= 0) {
+            return false;
+        }
+
+        $className = self::deliveryClassName($deliveryId);
+        if ($className === null || $className === '') {
+            return false;
+        }
+
+        $expected = self::normalizeClassName($expectedClass);
+        if ($expected === '') {
+            return false;
+        }
+
+        if (strcasecmp($className, $expected) === 0) {
+            return true;
+        }
+
+        // Inheritance check only when both classes are already loaded (no autoload).
+        if (class_exists($className, false) && class_exists($expected, false)) {
+            return is_a($className, $expected, true);
+        }
+
+        return false;
+    }
+
+    private static function deliveryClassName(int $deliveryId): ?string
+    {
+        if (array_key_exists($deliveryId, self::$deliveryClassNameCache)) {
+            return self::$deliveryClassNameCache[$deliveryId];
+        }
+
+        if (!Loader::includeModule('sale')) {
+            return self::$deliveryClassNameCache[$deliveryId] = null;
+        }
+
+        $service = Manager::getById($deliveryId);
+        if (!is_array($service) || $service === []) {
+            return self::$deliveryClassNameCache[$deliveryId] = null;
+        }
+
+        $className = self::normalizeClassName((string) ($service['CLASS_NAME'] ?? ''));
+
+        return self::$deliveryClassNameCache[$deliveryId] = ($className !== '' ? $className : null);
+    }
+
+    private static function normalizeClassName(string $className): string
+    {
+        return ltrim(trim($className), '\\');
+    }
 
     /**
      * @param class-string $table
