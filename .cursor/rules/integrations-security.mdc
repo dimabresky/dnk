@@ -1,0 +1,14 @@
+---
+description: IMSHOP, AJAX, and Oplati security patterns
+globs:
+  - local/imshop/**
+  - local/ajax/**
+  - local/modules/oplati.paysystem/**
+alwaysApply: false
+---
+
+- `local/ajax/**`: call `check_bitrix_sessid()` before mutating work; rate-limit abuse-prone endpoints via `Dnk\PhpInterface\RateLimiter`.
+- Mask secrets in logs with `Utils::sanitizeAgentLogMessage()` / `Utils::addAgentEventLog()` — never log passwords, tokens, or Authorization headers.
+- `local/imshop/**`: thin HTTP fronts only; business logic in submodule `bx.imshop.integration`. Route list lives in `AGENTS.md`.
+- Oplati: keep `oplati/logs/` (and handler PHP/JSON) denied via `.htaccess`; prefer module options or all three `DNK_IMSHOP_OPLATI_*` env vars together.
+- Docs: https://dev.1c-bitrix.ru/api_help/ — security conventions in `AGENTS.md`.

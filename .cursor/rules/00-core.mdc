@@ -1,0 +1,10 @@
+---
+description: Core DNK agent guardrails — always follow AGENTS.md
+alwaysApply: true
+---
+
+- Follow [`AGENTS.md`](../../AGENTS.md) as the single source of truth (precedence: user instructions > AGENTS.md > scoped `.cursor/rules`).
+- Feature work: branch from latest `dev`, open PR into `dev`; never commit directly to `dev` or `master`.
+- Never merge into `master` or open a `dev` → `master` release PR unless the user explicitly commands it (`master` triggers production deploy).
+- Component CSS file is `style.css` (Bitrix auto-loads it) — never `styles.css`.
+- Before PR: run `php -l` on every changed PHP file; English Conventional Commits; update `constants.php` + `README.md` when adding env vars.

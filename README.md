@@ -1,108 +1,124 @@
 # DNK.BY — интернет-магазин косметики
 
-Проект интернет-магазина на базе **1С-Битрикс: Управление сайтом** (редакция «Интернет-магазин», версия ядра 26.150.0 и выше). В качестве готового решения используется шаблон Аспро «Премьер» и его экосистема.
+Проект на **1С-Битрикс: Управление сайтом** (редакция «Интернет-магазин», ядро **≥ 26.150.0**) с шаблоном Аспро «Премьер».
 
-Инструкции для ИИ-агентов: [`AGENTS.md`](AGENTS.md).
+Инструкции для ИИ-агентов (структура репозитория, модули, Git/релиз, security): [`AGENTS.md`](AGENTS.md).
 
 ## Назначение
 
-Сайт предназначен для продажи косметики: каталог, корзина, оформление заказов, интеграция с внешними сервисами (в том числе бонусная программа и обмен данными с учётными системами).
+Продажа косметики: каталог, корзина, заказы, бонусная программа, интеграции (IMSHOP, оплаты, фиды, обмен с учётными системами).
 
-## Стек и особенности
+## Стек (кратко)
 
-- **Bitrix Framework** — стандартные модули, события, хуки и компоненты.
-- **Кастомная логика** — в основном в каталоге `local/`: PHP-интерфейс, классы, миграции, модули, компоненты.
-- **Вспомогательные методы** — централизованы в `local/php_interface/include/classes/Utils.php`.
-- **Бонусы** — при доработках учитывать модуль `bitrix/modules/aspro.bonus`. Массовый импорт остатков — из JSON в `upload/clientbonus` (агент `BonusFetchAgent`); подробности в [`local/BONUSES.md`](local/BONUSES.md).
-- **Стикеры HIT (NEW)** — модуль [`local/modules/dnk.stickers`](local/modules/dnk.stickers/README.md).
+- **Bitrix Framework** — модули, события, компоненты.
+- Кастомная логика — в `local/` (php_interface, модули, компоненты, tools, ajax, imshop).
+- Общие хелперы — `local/php_interface/include/classes/Utils.php`.
+- Бонусы — модуль `aspro.bonus` **только на сервере** (не в git); см. [`local/BONUSES.md`](local/BONUSES.md).
+- Стикеры HIT (NEW) — [`local/modules/dnk.stickers`](local/modules/dnk.stickers/README.md).
 
-## Структура (кратко)
+Полная таблица путей, модулей, компонентов `dnk:*` и маршрутов IMSHOP — в [`AGENTS.md`](AGENTS.md).
 
-| Путь | Назначение |
-|------|------------|
-| `local/php_interface/` | Подключение классов, события, константы, миграции |
-| `local/php_interface/include/classes/` | Пользовательские классы и сервисы (`Utils.php` и др.) |
-| `local/modules/` | Кастомные модули Bitrix (`dnk.stickers`, сабмодули) |
-| `local/components/dnk/` | Компоненты `dnk:*` |
-| `local/tools/` | CLI / install / migrate / ручной запуск агентов |
-| `local/ajax/` | Точечные AJAX-эндпоинты |
-| `bitrix/templates/aspro-premier_copy/` | Десктопный шаблон (копия Aspro) |
-| `bitrix/templates/aspro-premier-mobile_copy/` | Мобильный шаблон (копия Aspro) |
+## Развёртывание
 
-## Модули и сабмодули
-
-| Модуль | Описание |
-|--------|----------|
-| `dnk.stickers` | Учёт назначения HIT-стикеров (NEW), агенты remember/expire — [README](local/modules/dnk.stickers/README.md) |
-| `sms.traffic` | SMS через SmartDelivery (`messageservice`) — **git submodule** |
-| `bx.imagewebp` | Асинхронная конвертация изображений инфоблока в WebP — **git submodule** |
-
-После клонирования:
+1. Установить Битрикс по [документации](https://dev.1c-bitrix.ru/).
+2. Восстановить `bitrix/php_interface/dbconn.php` и `bitrix/.settings.php` (секреты не коммитить).
+3. Создать `.env` в корне сайта по таблице ниже; константы читаются из [`local/php_interface/include/constants.php`](local/php_interface/include/constants.php).
+4. Инициализировать submodules:
 
 ```bash
 git submodule update --init --recursive
 ```
 
-## Компоненты `dnk:*`
+5. **Сертификаты:** задать `DNK_CERTIFICATE_CATALOG_IBLOCK_ID`, установить ИБ заявок **только из CLI**:
 
-| Компонент | Назначение |
-|-----------|------------|
-| `dnk:certificate.buy` | Покупка сертификатов (подробнее ниже) |
-| `dnk:certificate.request.list` | Список заявок в ЛК |
-| `dnk:basket.bonus.apply` | Применение бонусов в корзине |
-| `dnk:user.bonus.background.sync` | Фоновая синхронизация бонусов пользователя |
-| `dnk:user.consent.manage` | Управление согласиями |
-| `dnk:header.promo.bar` | Промо-полоса в шапке |
-| `dnk:payment.logos` | Логотипы способов оплаты |
-| `dnk:sku.list` | Список SKU / оттенков |
-
-## Git и CI/CD
-
-**Разработка (feature-pr-flow):**
-
-1. Ветка от актуального `dev` (`feat/…` / `fix/…`).
-2. Conventional Commits (английский язык).
-3. Pull request в **`dev`** (не коммитить напрямую в `dev` или `master`).
-4. Merge PR после зелёных проверок; remote feature-ветку удалять после merge.
-
-**Продакшен:** merge PR в **`master`** запускает [`.github/workflows/deploy-production.yml`](.github/workflows/deploy-production.yml) на self-hosted runner: обновление репозитория `/home/bitrix/dnk` (включая submodule) и `rsync` в web root `/home/bitrix/www`.
-
-## Развёртывание
-
-1. Установить Битрикс в соответствии с [документацией](https://dev.1c-bitrix.ru/).
-2. Восстановить конфигурацию подключения к БД: `bitrix/php_interface/dbconn.php`, `bitrix/.settings.php` (не коммитить секреты в публичный репозиторий).
-3. Настроить константы и интеграции в `local/php_interface/include/constants.php` и окружении под целевой сервер. Для SKU-оттенков в `.env` можно задать `DNK_SHADES_IBLOCK_ID` (по умолчанию `47`). `DNK_PICKUP_DELIVERY_IDS` — id служб самовывоза в чекауте через запятую; без этой переменной сайт не поднимется. ПВЗ Белпочты / Европочты для IMSHOP определяются по `CLASS_NAME` службы доставки (`Awz\Belpost\Profiles\Pickup`, `Awz\Europost\Profiles\Pickup`), отдельные env-списки id не нужны.
-4. Инициализировать git submodules (см. выше).
-5. **Сертификаты:** в `.env` указывается `DNK_CERTIFICATE_CATALOG_IBLOCK_ID` — ID инфоблока номинальных сертификатов (`NOMINAL`, `DETAIL_PICTURE`). Инфоблок заявок: из CLI — `php local/tools/install_certificate_requests_iblock.php` (ID из `.env`) или с аргументом `<ID>`; из браузера под администратором — `/local/tools/install_certificate_requests_iblock.php?run=Y[&cert_iblock_id=<ID>]` (`$GLOBALS['USER']->IsAdmin()`). Добавьте `DNK_CERTIFICATE_REQUEST_IBLOCK_ID` по выводу скрипта. Для создания заявок от гостей выдайте нужной группе право добавления элементов в ИБ заявок. Уведомление менеджера по почте: тип события `CUSTOM_MAIL`, в `.env` задайте `DNK_CERTIFICATE_REQUEST_MAIL_TEMPLATE_ID` — ID строки нужного почтового шаблона (параметры письма `#IBLOCK_ID#`, `#ID#`, `#DETAIL_INFO#`).
-6. Каталог `upload/` и кэши ядра обычно не хранятся в репозитории — см. `.gitignore`.
-7. **Импорт бонусов:** в `.env` задайте `DNK_BONUS_CLIENT_IMPORT_DIR` (по умолчанию `upload/clientbonus`) и `DNK_BONUS_CLIENT_IMPORT_LOG_DIR` (`upload/clientbonus_logs`). Внешняя система кладёт JSON-массив объектов с полями `НачисленоОстаток`, `ПартнерНомерТелефона`, `УровеньКлиента`, `СуммаДляПерехода`, `ДатаСписание`, `БлижайшееСписание` (ключи — `DNK_BONUS_JSON_KEY_BALANCE`, `DNK_BONUS_JSON_KEY_PARTNER_PHONE`, `DNK_BONUS_JSON_KEY_CLIENT_LEVEL`, `DNK_BONUS_JSON_KEY_NEXT_LEVEL_COST`, `DNK_BONUS_JSON_KEY_EXPIRE_DATE`, `DNK_BONUS_JSON_KEY_EXPIRE_AMOUNT`; для двух последних есть дефолты по названию поля). Агент `\Dnk\PhpInterface\BonusFetchAgent::runBonusAgent()` сортирует файлы по имени, сопоставляет пользователей по телефону, синхронизирует баланс Aspro Bonus, профиль уровня (`UF_LEVEL`, `UF_NEXT_LEVEL_COST`) и ближайшее списание (`UF_BONUS_EXPIRE_DATE`, `UF_BONUS_EXPIRE_AMOUNT`); при смене уровня — очередь переавторизации и смена группы. User fields для списания создаются через `php local/tools/install_bonus_user_fields.php`. После успешного разбора файл удаляется, ошибки — в логах каталога `clientbonus_logs`. Подробнее: [`local/BONUSES.md`](local/BONUSES.md).
-
-## Компонент покупки сертификатов
-
-- Компонент: `dnk:certificate.buy` (`local/components/dnk/certificate.buy/`).
-- Инфоблок каталога и инфоблок заявок задаются только в `.env` / `constants.php`: `DNK_CERTIFICATE_CATALOG_IBLOCK_ID`, `DNK_CERTIFICATE_REQUEST_IBLOCK_ID` — через параметры подключения не передаются.
-- Точки самовывоза: `DNK_PICKUP_STORES_IBLOCK_ID` (обычно `11`, активные элементы с `ADDRESS`, `PHONE`, `SCHEDULE`, `MAP`). В свойстве `DELIVERY` инфоблока заявок должно быть значение списка с XML_ID `pickup` («Самовывоз»); для новых установок — через `install_certificate_requests_iblock.php`, на существующем стенде — вручную в админке.
-- На странице вставьте:
-
-```php
-$APPLICATION->IncludeComponent('dnk:certificate.buy', '', [], false);
+```bash
+php local/tools/install_certificate_requests_iblock.php
+# или: php local/tools/install_certificate_requests_iblock.php <CERT_IBLOCK_ID>
 ```
 
-- Дополнительно доступен параметр только **время кеширования списка** (`CACHE_TIME` через настройку компонента или массив `IncludeComponent`; по умолчанию 3600).
-- Почтовое событие `CUSTOM_MAIL`: после успешной заявки в очередь ставится отправка через `Bitrix\Main\Mail\Event::send` по шаблону из `DNK_CERTIFICATE_REQUEST_MAIL_TEMPLATE_ID`; у шаблона должна быть привязка к сайту.
+`local/tools/` закрыт от HTTP (`Require all denied`). Добавить `DNK_CERTIFICATE_REQUEST_IBLOCK_ID` по выводу скрипта. Для заявок от гостей выдать группе право добавления элементов в ИБ заявок. Подробнее: [`local/components/dnk/certificate.buy/README.md`](local/components/dnk/certificate.buy/README.md).
 
-### Статусы заявок
+6. **Бонусы:** каталоги импорта/логов и JSON-ключи — в таблице `.env` и в [`local/BONUSES.md`](local/BONUSES.md). User fields: `php local/tools/install_bonus_user_fields.php`.
+7. Каталог `upload/` и кэши ядра обычно не в репозитории — см. `.gitignore`.
 
-- Свойство списка `STATUS` в инфоблоке заявок: `accepted` (Принят, по умолчанию), `in_progress` (В обработке), `ready` (Готов).
-- На **новой** установке свойство создаётся скриптом `install_certificate_requests_iblock.php`. На **существующем** стенде повторно запустите тот же скрипт (CLI или `?run=Y` под админом) — добавится `STATUS` и для старых элементов проставится «Принят».
-- При оформлении заявки компонент `dnk:certificate.buy` записывает статус «Принят». Смена статуса — в админке Bitrix (редактирование элемента ИБ).
-- Личный кабинет: страница `{SEF_FOLDER личного кабинета}/certificate_requests/` (шаблон `certificate_requests.php`, компонент `dnk:certificate.request.list`) — список заявок пользователя только для просмотра. Ссылка также на странице «Персональные данные».
+## Git и деплой (кратко)
 
-## Документация для разработки
+- Фичи: ветка от `dev` → PR в **`dev`** (не коммитить напрямую в `dev`/`master`). Conventional Commits (EN).
+- Продакшен: только по явной команде — PR `dev` → `master` (`chore(release): …`). Merge в `master` запускает [`.github/workflows/deploy-production.yml`](.github/workflows/deploy-production.yml): `concurrency: production-deploy`, проверка `php -l` по `local/`, затем `rsync -a` **без `--delete`** в `/home/bitrix/www` (исключения: `.git/`, `.github/`, `.cursor/`, `.gitignore`, `.gitmodules`, `AGENTS.md`, `README.md`, `local/BONUSES.md`). Удалённые из репо файлы на проде остаются — чистить вручную.
 
-- [API Битрикс](https://dev.1c-bitrix.ru/api_help/)
-- Курсы разработчика и Vue в экосистеме 1С-Битрикс — по ссылкам из внутренней документации проекта.
-- Агенты: [`AGENTS.md`](AGENTS.md).
+Полный поток и чеклист — в [`AGENTS.md`](AGENTS.md).
+
+## Переменные окружения (`.env`)
+
+Источник правды: [`local/php_interface/include/constants.php`](local/php_interface/include/constants.php). При добавлении переменной обновляйте и constants, и эту таблицу.
+
+| Переменная | По умолчанию | Обязательна | Назначение |
+|------------|--------------|-------------|------------|
+| `DNK_CATALOG_IBLOCK_ID` | — | да | ID инфоблока каталога |
+| `DNK_SHADES_IBLOCK_ID` | `47` | нет | ИБ оттенков (свотчи SKU / IMSHOP groupIdLinks) |
+| `DNK_HEADER_PROMO_IBLOCK_ID` | — | да | ИБ узкого промо-баннера в шапке (`dnk_header_promo`) |
+| `DNK_CERTIFICATE_REQUEST_IBLOCK_ID` | — | да | ИБ заявок на сертификаты (`dnk_certificate_requests`) |
+| `DNK_CERTIFICATE_CATALOG_IBLOCK_ID` | — | да | ИБ номинальных сертификатов (`NOMINAL`, `DETAIL_PICTURE`) |
+| `DNK_PICKUP_STORES_IBLOCK_ID` | — | да | ИБ точек самовывоза (`ADDRESS`, `PHONE`, `SCHEDULE`, `MAP`) |
+| `DNK_BENEFITS_IBLOCK_ID` | `0` | нет | ИБ бенефитов (`dnk_benefits`); `0` пока ID не задан |
+| `DNK_PICKUP_DELIVERY_IDS` | — | да | Id служб самовывоза в чекауте, через запятую |
+| `DNK_CERTIFICATE_REQUEST_MAIL_TEMPLATE_ID` | — | да | ID почтового шаблона (`CUSTOM_MAIL`) — заявка на сертификаты |
+| `DNK_BIRTHDAY_CHANGE_REQUEST_MAIL_TEMPLATE_ID` | — | да | ID почтового шаблона (`CUSTOM_MAIL`) — смена дня рождения |
+| `DNK_BONUS_ENDPOINT` | — | да | URL (GET) полного списка данных по бонусам |
+| `DNK_ORDER_EXPORT_ENDPOINT` | — | да | URL POST JSON заказа; пустая строка — отправка выкл. |
+| `DNK_ORDER_EXPORT_LOGIN` | — | да | Логин Basic Auth экспорта заказов |
+| `DNK_ORDER_EXPORT_PASSWORD` | — | да | Пароль Basic Auth экспорта заказов |
+| `DNK_ORDER_EXPORT_QUEUE_BATCH` | — | да | Размер батча очереди экспорта заказов |
+| `DNK_ORDER_EXPORT_MAX_ATTEMPTS` | — | да | Макс. попыток до статуса `E` |
+| `DNK_ORDER_EXPORT_AGENT_INTERVAL` | — | да | Интервал агента экспорта заказов (сек.) |
+| `DNK_BONUS_BALANCE_QUEUE_BATCH` | — | да | Батч очереди синхронизации бонусов по телефону |
+| `DNK_BONUS_BALANCE_QUEUE_MAX_ATTEMPTS` | — | да | Макс. попыток очереди бонусов |
+| `DNK_BONUS_BALANCE_AGENT_INTERVAL` | — | да | Интервал агента очереди бонусов (сек.) |
+| `DNK_BONUS_IMPORT_ACTIVE_YEARS` | — | да | Срок жизни начислений при импорте (лет) |
+| `DNK_BONUS_IMPORT_PROGRAM_CODE` | — | да | Код бонусной программы в JSON-импорте |
+| `DNK_BONUS_JSON_KEY_PROGRAM` | — | да | Ключ JSON: бонусная программа |
+| `DNK_BONUS_JSON_KEY_COUNTERPARTY_UUIDS` | — | да | Ключ JSON: UUID контрагентов |
+| `DNK_BONUS_JSON_KEY_BALANCE` | — | да | Ключ JSON: остаток бонусов |
+| `DNK_BONUS_JSON_KEY_PARTNER_PHONE` | — | да | Ключ JSON: телефон партнёра |
+| `DNK_BONUS_JSON_KEY_CLIENT_LEVEL` | — | да | Ключ JSON: уровень клиента (`UF_LEVEL`) |
+| `DNK_BONUS_JSON_KEY_NEXT_LEVEL_COST` | — | да | Ключ JSON: сумма до следующего уровня |
+| `DNK_BONUS_JSON_KEY_EXPIRE_DATE` | `ДатаСписание` | нет | Ключ JSON: дата ближайшего списания |
+| `DNK_BONUS_JSON_KEY_EXPIRE_AMOUNT` | `БлижайшееСписание` | нет | Ключ JSON: сумма ближайшего списания |
+| `DNK_BONUS_CLIENT_IMPORT_DIR` | — | да | Каталог JSON-выгрузок (отн. `DOCUMENT_ROOT`) |
+| `DNK_BONUS_CLIENT_IMPORT_LOG_DIR` | — | да | Каталог логов импорта (отн. `DOCUMENT_ROOT`) |
+| `DNK_USER_REGISTER_EXPORT_ENDPOINT` | — | да | URL POST регистрации; пустая строка — выкл. |
+| `DNK_USER_REGISTER_EXPORT_QUEUE_BATCH` | — | да | Батч очереди регистрации |
+| `DNK_USER_REGISTER_EXPORT_MAX_ATTEMPTS` | — | да | Макс. попыток очереди регистрации |
+| `DNK_REVIEW_BONUS_ENDPOINT` | _(пусто)_ | нет | URL POST начисления бонусов за отзывы; пусто — выкл. |
+| `DNK_REVIEW_BONUS_QUEUE_BATCH` | `10` | нет | Батч очереди отзывов |
+| `DNK_REVIEW_BONUS_MAX_ATTEMPTS` | `5` | нет | Макс. попыток очереди отзывов |
+| `DNK_REVIEW_BONUS_AGENT_INTERVAL` | `600` | нет | Интервал агента очереди отзывов (сек.) |
+| `DNK_SITE_URL` | — | да | Базовый URL сайта для фидов (без `/` в конце) |
+| `DNK_IMSHOP_OPLATI_API_URL` | _(пусто)_ | нет* | IMSHOP Oplati: базовый URL API кассы |
+| `DNK_IMSHOP_OPLATI_REG_NUM` | _(пусто)_ | нет* | IMSHOP Oplati: regNum кассы |
+| `DNK_IMSHOP_OPLATI_PASSWORD` | _(пусто)_ | нет* | IMSHOP Oplati: пароль кассы |
+| `DNK_PRODUCT_FEED_CHANNEL_TITLE` | `DNK.BY` | нет | Заголовок channel в `dnk_products_feed.xml` |
+| `DNK_PRODUCT_FEED_AGENT_INTERVAL` | — | да | Интервал агента product feed (сек.) |
+| `DNK_FACEBOOK_PRODUCT_FEED_AGENT_INTERVAL` | = `DNK_PRODUCT_FEED_AGENT_INTERVAL` | нет | Интервал агента Facebook product feed |
+| `DNK_IMSHOP_STORES_AGENT_INTERVAL` | `3600` | нет | Интервал агента карты магазинов IMSHOP |
+| `DNK_FEED_PICTURE_AGENT_INTERVAL` | `60` | нет | Интервал агента `FEED_PICTURE` |
+| `DNK_FEED_PICTURE_QUEUE_BATCH` | `5` | нет | Батч очереди `FEED_PICTURE` |
+| `DNK_FEED_PICTURE_MAX_ATTEMPTS` | `5` | нет | Макс. попыток `FEED_PICTURE` |
+
+\* Если все три `DNK_IMSHOP_OPLATI_*` пусты, значения берутся из настроек модуля `oplati.paysystem` (`requestUrl` / `regnum` / `password`).
+
+## Документация по фичам
+
+| Тема | Документ |
+|------|----------|
+| Агенты / архитектура / Git | [`AGENTS.md`](AGENTS.md) |
+| Бонусы (aspro.bonus + импорт) | [`local/BONUSES.md`](local/BONUSES.md) |
+| Стикеры HIT | [`local/modules/dnk.stickers/README.md`](local/modules/dnk.stickers/README.md) |
+| Покупка сертификатов | [`local/components/dnk/certificate.buy/README.md`](local/components/dnk/certificate.buy/README.md) |
+| Промо-полоса в шапке | [`local/components/dnk/header.promo.bar/README.md`](local/components/dnk/header.promo.bar/README.md) |
+| Фоновый sync бонусов | [`local/components/dnk/user.bonus.background.sync/README.md`](local/components/dnk/user.bonus.background.sync/README.md) |
+| API Битрикс | https://dev.1c-bitrix.ru/api_help/ |
+| Курс разработчика | https://dev.1c-bitrix.ru/learning/course/index.php?COURSE_ID=43 |
 
 ---
 

@@ -1,8 +1,10 @@
 # Модуль Aspro Bonus (`aspro.bonus`)
 
-Документация по устройству бонусов в проекте: баланс, списание, связь с заказом, получение данных по списанию.
+Документация по устройству бонусов в проекте: баланс, списание, связь с заказом, получение данных по списанию, массовый импорт остатков.
 
-Исходный код модуля: `bitrix/modules/aspro.bonus/`.
+Исходный код модуля: `bitrix/modules/aspro.bonus/` — **только на сервере**, в git-репозиторий не коммитится. Перед доработками бонусов сверяйтесь с установленным модулем на стенде.
+
+Переменные окружения для бонусов и импорта — таблица `.env` в [`README.md`](../README.md) (источник: `local/php_interface/include/constants.php`).
 
 ---
 
@@ -172,7 +174,9 @@ $rows = HistoryOperationsTable::getList([
 
 ## Импорт остатка из внешней системы (агент DNK)
 
-Агент `\Dnk\PhpInterface\BonusFetchAgent::runBonusAgent()` обрабатывает JSON-файлы из каталога `DNK_BONUS_CLIENT_IMPORT_DIR` (по умолчанию `upload/clientbonus`), сопоставляет пользователей по телефону (`DNK_BONUS_JSON_KEY_PARTNER_PHONE`, поле `ПартнерНомерТелефона`), синхронизирует баланс через `\Dnk\PhpInterface\Utils::replaceDnkImportBonusesForUser()` и уровень клиента через `\Dnk\PhpInterface\Utils::syncDnkBonusImportUserLevelFromFile()`.
+Агент `\Dnk\PhpInterface\BonusFetchAgent::runBonusAgent()` обрабатывает JSON-файлы из каталога `DNK_BONUS_CLIENT_IMPORT_DIR` (обязательная переменная в `.env`, типично `upload/clientbonus`) и пишет логи в `DNK_BONUS_CLIENT_IMPORT_LOG_DIR` (типично `upload/clientbonus_logs`). Сопоставление пользователей — по телефону (`DNK_BONUS_JSON_KEY_PARTNER_PHONE`, в выгрузке обычно `ПартнерНомерТелефона`). Синхронизация баланса — `\Dnk\PhpInterface\Utils::replaceDnkImportBonusesForUser()`, уровня — `\Dnk\PhpInterface\Utils::syncDnkBonusImportUserLevelFromFile()`, ближайшего списания — `\Dnk\PhpInterface\Utils::syncDnkBonusImportExpirationFromFile()`.
+
+Внешняя система кладёт в каталог импорта JSON-массив объектов. После успешного разбора файл удаляется; ошибки по отдельным телефонам и сбои чтения — в логах каталога `DNK_BONUS_CLIENT_IMPORT_LOG_DIR`.
 
 ### Порядок обработки файлов
 
