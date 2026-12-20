@@ -9,6 +9,12 @@ declare(strict_types=1);
 
 use Dnk\PhpInterface\FeedPictureAgent;
 
+if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'phpdbg') {
+    header('HTTP/1.1 403 Forbidden');
+    echo "CLI only.\n";
+    exit(1);
+}
+
 $_SERVER['DOCUMENT_ROOT'] = realpath(__DIR__ . '/../..');
 if ($_SERVER['DOCUMENT_ROOT'] === false) {
     fwrite(STDERR, "Cannot resolve DOCUMENT_ROOT.\n");

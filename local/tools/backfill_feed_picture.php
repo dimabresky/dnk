@@ -12,6 +12,12 @@ declare(strict_types=1);
 
 use Dnk\PhpInterface\FeedPictureService;
 
+if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'phpdbg') {
+    header('HTTP/1.1 403 Forbidden');
+    echo "CLI only.\n";
+    exit(1);
+}
+
 $limit = 200;
 $fromId = 0;
 
