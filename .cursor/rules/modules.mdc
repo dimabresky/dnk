@@ -1,0 +1,13 @@
+---
+description: Custom Bitrix modules under local/modules
+globs:
+  - local/modules/**
+alwaysApply: false
+---
+
+- Full Bitrix module layout: `install/`, `lib/`, `include.php`; extend `CModule`; keep `installDB` / `unInstallDB` / `installFiles` / `unInstallFiles` visibility aligned with `CModule` (usually `public`).
+- Prefer D7 ORM and EventManager / `RegisterModuleDependences`; do not patch core or stock/Aspro modules.
+- In-tree: `dnk.stickers`, `oplati.paysystem`. Submodules: `sms.traffic`, `bx.imagewebp`, `bx.imshop.integration` (see `AGENTS.md` modules table).
+- `aspro.bonus` is server-only (not in git) — see `local/BONUSES.md`. HIT stickers: `local/modules/dnk.stickers/README.md`.
+- Keep `oplati.paysystem` log paths web-blocked (`.htaccess` with `Require all denied`). Never commit secrets.
+- Docs: https://dev.1c-bitrix.ru/api_d7/ — https://dev.1c-bitrix.ru/learning/course/index.php?COURSE_ID=43
