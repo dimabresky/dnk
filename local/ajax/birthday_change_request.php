@@ -11,6 +11,7 @@ define('DisableEventsCheck', true);
 require_once $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_before.php';
 
 use Bitrix\Main\Engine\CurrentUser;
+use Dnk\PhpInterface\RateLimiter;
 use Dnk\PhpInterface\Utils;
 
 header('Content-Type: application/json; charset=UTF-8');
@@ -32,6 +33,16 @@ $userId = (int)CurrentUser::get()->getId();
 if ($userId <= 0) {
     $response['error'] = 'Unauthorized';
     echo json_encode($response);
+    require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_after.php';
+    return;
+}
+
+$rateLimit = RateLimiter::assertBirthdayChangeAllowed($userId);
+if (!($rateLimit['allowed'] ?? false)) {
+    http_response_code(429);
+    $response['error'] = (string)($rateLimit['message'] ?? 'Слишком много заявок. Попробуйте позже.');
+    $response['retryAfter'] = (int)($rateLimit['retryAfter'] ?? 0);
+    echo json_encode($response, JSON_UNESCAPED_UNICODE);
     require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_after.php';
     return;
 }
