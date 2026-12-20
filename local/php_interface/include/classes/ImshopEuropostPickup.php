@@ -14,7 +14,7 @@ final class ImshopEuropostPickup extends ImshopPostalPickup
 {
     public static function supports(int $deliveryId): bool
     {
-        return in_array($deliveryId, DNK_EUROPOST_DELIVERY_IDS, true);
+        return self::matchesDeliveryClass($deliveryId, 'Awz\\Europost\\Profiles\\Pickup');
     }
 
     public static function locations(string $town): array

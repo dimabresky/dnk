@@ -14,7 +14,7 @@ final class ImshopBelpostPickup extends ImshopPostalPickup
 {
     public static function supports(int $deliveryId): bool
     {
-        return in_array($deliveryId, DNK_BELPOST_DELIVERY_IDS, true);
+        return self::matchesDeliveryClass($deliveryId, 'Awz\\Belpost\\Profiles\\Pickup');
     }
 
     public static function locations(string $town): array
