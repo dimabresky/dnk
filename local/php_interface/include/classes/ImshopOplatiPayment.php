@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Dnk\PhpInterface;
 
+use Bitrix\Main\Config\Option;
 use Bitrix\Main\Type\DateTime;
 use Bitrix\Main\Web\HttpClient;
 use Bitrix\Main\Web\Json;
@@ -21,13 +22,6 @@ final class ImshopOplatiPayment
     private const URL_FIELD = 'PS_STATUS_DESCRIPTION';
 
     private const URL_FIELD_LIMIT = 512;
-
-    // shortcut: IMSHOP-only test cashbox, delete when the app uses prod
-    private const TEST_API = 'https://oplati-cashboxapi.lwo-dev.by';
-
-    private const TEST_REG_NUM = 'OPL000021536';
-
-    private const TEST_PASSWORD = 'passwordTest123';
 
     /** @var array<int, string> */
     private const STATUS_TEXT = [
@@ -130,10 +124,15 @@ final class ImshopOplatiPayment
             return null;
         }
 
-        $client = $this->apiClient();
+        $config = $this->cashboxConfig();
+        if ($config === null) {
+            return null;
+        }
+
+        $client = $this->apiClient($config);
 
         try {
-            $raw = $client->get(self::TEST_API . '/ms-pay/pos/payments/' . rawurlencode($paymentId));
+            $raw = $client->get($config['apiUrl'] . '/ms-pay/pos/payments/' . rawurlencode($paymentId));
         } catch (\Throwable) {
             return null;
         }
@@ -157,17 +156,22 @@ final class ImshopOplatiPayment
      */
     private function demandPayment(Order $order, Payment $payment): array
     {
-        $siteUrl = $this->siteUrl();
-        if ($siteUrl === '') {
-            return ['error' => 'Не удалось создать платёж'];
+        $config = $this->cashboxConfig();
+        if ($config === null) {
+            return ['error' => 'Не заданы параметры кассы Оплати: задайте все три DNK_IMSHOP_OPLATI_* в .env либо заполните requestUrl/regnum/password в настройках модуля oplati.paysystem'];
         }
 
-        $client = $this->apiClient();
+        $siteUrl = $this->siteUrl();
+        if ($siteUrl === '') {
+            return ['error' => 'Не удалось создать платёж: не задан DNK_SITE_URL'];
+        }
+
+        $client = $this->apiClient($config);
 
         try {
             $raw = $client->post(
-                self::TEST_API . '/ms-pay/pos/webPayments/v2',
-                Json::encode($this->receipt($order, $payment, $siteUrl)),
+                $config['apiUrl'] . '/ms-pay/pos/webPayments/v2',
+                Json::encode($this->receipt($order, $payment, $siteUrl, $config['regNum'])),
             );
         } catch (\Throwable) {
             return ['error' => 'Не удалось создать платёж'];
@@ -186,9 +190,46 @@ final class ImshopOplatiPayment
     }
 
     /**
+     * Resolve cashbox credentials from .env overrides or oplati.paysystem module options.
+     * Sources are never mixed: either all three from .env, or (when all .env are empty) all three from module options.
+     *
+     * @return array{apiUrl: string, regNum: string, password: string}|null
+     */
+    private function cashboxConfig(): ?array
+    {
+        $apiUrl = defined('DNK_IMSHOP_OPLATI_API_URL')
+            ? rtrim(trim((string) DNK_IMSHOP_OPLATI_API_URL), '/')
+            : '';
+        $regNum = defined('DNK_IMSHOP_OPLATI_REG_NUM')
+            ? trim((string) DNK_IMSHOP_OPLATI_REG_NUM)
+            : '';
+        $password = defined('DNK_IMSHOP_OPLATI_PASSWORD')
+            ? trim((string) DNK_IMSHOP_OPLATI_PASSWORD)
+            : '';
+
+        if ($apiUrl === '' && $regNum === '' && $password === '') {
+            $apiUrl = rtrim(trim((string) Option::get('oplati.paysystem', 'requestUrl')), '/');
+            $regNum = trim((string) Option::get('oplati.paysystem', 'regnum'));
+            $password = trim((string) Option::get('oplati.paysystem', 'password'));
+        } elseif ($apiUrl === '' || $regNum === '' || $password === '') {
+            return null;
+        }
+
+        if ($apiUrl === '' || $regNum === '' || $password === '') {
+            return null;
+        }
+
+        return [
+            'apiUrl' => $apiUrl,
+            'regNum' => $regNum,
+            'password' => $password,
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
-    private function receipt(Order $order, Payment $payment, string $siteUrl): array
+    private function receipt(Order $order, Payment $payment, string $siteUrl, string $regNum): array
     {
         $items = [];
         $basket = $order->getBasket();
@@ -226,7 +267,7 @@ final class ImshopOplatiPayment
             'orderNumber' => (int) $order->getId(),
             'details' => [
                 'receiptNumber' => $bitrixPaymentId,
-                'regNum' => self::TEST_REG_NUM,
+                'regNum' => $regNum,
                 'items' => $items,
                 'amountTotal' => $sum,
             ],
@@ -239,15 +280,18 @@ final class ImshopOplatiPayment
         ];
     }
 
-    private function apiClient(): HttpClient
+    /**
+     * @param array{apiUrl: string, regNum: string, password: string} $config
+     */
+    private function apiClient(array $config): HttpClient
     {
         $client = new HttpClient([
             'socketTimeout' => 15,
             'streamTimeout' => 15,
             'disableSslVerification' => false,
         ]);
-        $client->setHeader('regNum', self::TEST_REG_NUM);
-        $client->setHeader('password', self::TEST_PASSWORD);
+        $client->setHeader('regNum', $config['regNum']);
+        $client->setHeader('password', $config['password']);
         $client->setHeader('Content-Type', 'application/json');
 
         return $client;
@@ -314,6 +358,13 @@ final class ImshopOplatiPayment
 
     private function siteUrl(): string
     {
+        if (defined('DNK_SITE_URL')) {
+            $siteUrl = rtrim((string) DNK_SITE_URL, '/');
+            if ($siteUrl !== '') {
+                return $siteUrl;
+            }
+        }
+
         $host = preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? ''));
         if (!is_string($host) || $host === '') {
             return '';

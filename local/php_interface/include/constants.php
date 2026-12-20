@@ -224,6 +224,24 @@ define('DNK_REVIEW_BONUS_AGENT_INTERVAL', (int)$dnkEnvDefault('DNK_REVIEW_BONUS_
 /** Базовый URL сайта для абсолютных ссылок в product feed (без завершающего /). */
 define('DNK_SITE_URL', rtrim($dnkEnv('DNK_SITE_URL'), '/'));
 
+/**
+ * IMSHOP Oplati: базовый URL API кассы (без завершающего /).
+ * Если все три DNK_IMSHOP_OPLATI_* пусты, ImshopOplatiPayment берёт requestUrl/regnum/password из настроек модуля oplati.paysystem.
+ */
+define('DNK_IMSHOP_OPLATI_API_URL', rtrim($dnkEnvDefault('DNK_IMSHOP_OPLATI_API_URL', ''), '/'));
+
+/**
+ * IMSHOP Oplati: regNum кассы.
+ * Если все три DNK_IMSHOP_OPLATI_* пусты, ImshopOplatiPayment берёт значения из настроек модуля oplati.paysystem.
+ */
+define('DNK_IMSHOP_OPLATI_REG_NUM', $dnkEnvDefault('DNK_IMSHOP_OPLATI_REG_NUM', ''));
+
+/**
+ * IMSHOP Oplati: пароль кассы.
+ * Если все три DNK_IMSHOP_OPLATI_* пусты, ImshopOplatiPayment берёт значения из настроек модуля oplati.paysystem.
+ */
+define('DNK_IMSHOP_OPLATI_PASSWORD', $dnkEnvDefault('DNK_IMSHOP_OPLATI_PASSWORD', ''));
+
 /** Заголовок channel в dnk_products_feed.xml. */
 define('DNK_PRODUCT_FEED_CHANNEL_TITLE', $dnkEnvDefault('DNK_PRODUCT_FEED_CHANNEL_TITLE', 'DNK.BY'));
 

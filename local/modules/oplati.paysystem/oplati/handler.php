@@ -223,9 +223,18 @@ class OplatiHandler
 
     private function GetSiteUrl()
     {
+        if (defined('DNK_SITE_URL')) {
+            $siteUrl = rtrim((string) DNK_SITE_URL, '/');
+            if ($siteUrl !== '') {
+                return $siteUrl;
+            }
+        }
+
         $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $host = $_SERVER['HTTP_HOST'];
-        $host = preg_replace('/:\d+$/', '', $host);
+        $host = preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? ''));
+        if ($host === '') {
+            return '';
+        }
 
         return $scheme.'://'.$host;
     }
@@ -252,22 +261,43 @@ class OplatiHandler
                 && $payment->getOrderId() == $dataRequest->get('orderNumber')
                 && !$payment->isPaid()
             ) {
+                $notificationSum = round((float) $dataRequest->get('sum'), 2);
+                $paymentSum = round((float) $payment->getSum(), 2);
+
                 $psData = [
                     'EMP_PAID_ID' => 1,
                     'PS_STATUS' => 'N',
                     'PS_STATUS_CODE' => $dataRequest->get('status'),
                     'PS_STATUS_DESCRIPTION' => $this->getStatusDescription($dataRequest->get('status')),
                     'PS_CURRENCY' => 'BYN',
-                    'PS_SUM' => $dataRequest->get('sum'),
+                    'PS_SUM' => $notificationSum,
                     'PS_RESPONSE_DATE' => new DateTime(),
                     'PS_INVOICE_ID' => $dataRequest->get('paymentId'),
                 ];
 
-
                 if ($dataRequest->get('status') == 1) {
-                    $result->setOperationType(PaySystem\ServiceResult::MONEY_COMING);
-                    $data['success'] = true;
-                    $psData['PS_STATUS'] = 'Y';
+                    if ($notificationSum < $paymentSum) {
+                        $errorMessage = sprintf(
+                            'Oplati notification sum %.2f is less than payment sum %.2f',
+                            $notificationSum,
+                            $paymentSum
+                        );
+                        $result->addError(new Error($errorMessage));
+                        $psData['PS_STATUS_DESCRIPTION'] = 'Сумма уведомления меньше суммы оплаты';
+                        $this->log([
+                            'date' => date('Y-m-d H:i:s'),
+                            'type' => 'updateStatusNotification',
+                            'error' => $errorMessage,
+                            'paymentId' => $payment->getId(),
+                            'orderId' => $payment->getOrderId(),
+                            'notificationSum' => $notificationSum,
+                            'paymentSum' => $paymentSum,
+                        ]);
+                    } else {
+                        $result->setOperationType(PaySystem\ServiceResult::MONEY_COMING);
+                        $data['success'] = true;
+                        $psData['PS_STATUS'] = 'Y';
+                    }
                 } else {
                     $result->setOperationType(PaySystem\ServiceResult::MONEY_LEAVING);
                 }
@@ -746,12 +776,71 @@ class OplatiHandler
     }
 
 
+    /**
+     * Mask secret values for logs (keep last 2–4 characters).
+     *
+     * @param mixed $value
+     */
+    private function maskSecret($value): string
+    {
+        $value = (string) $value;
+        $length = strlen($value);
+        if ($length === 0) {
+            return '';
+        }
+        if ($length <= 4) {
+            return str_repeat('*', $length);
+        }
+
+        $visibleTail = $length <= 8 ? 2 : 4;
+
+        return str_repeat('*', $length - $visibleTail).substr($value, -$visibleTail);
+    }
+
+    /**
+     * Recursively mask password / regNum before writing to log.
+     *
+     * @param mixed $data
+     * @return mixed
+     */
+    private function sanitizeLogData($data)
+    {
+        if (!is_array($data)) {
+            return $data;
+        }
+
+        $sensitiveKeys = ['password', 'regnum'];
+        $result = [];
+        foreach ($data as $key => $value) {
+            if (is_array($value)) {
+                $result[$key] = $this->sanitizeLogData($value);
+                continue;
+            }
+
+            if (is_string($key) && in_array(strtolower($key), $sensitiveKeys, true)) {
+                $result[$key] = $this->maskSecret($value);
+                continue;
+            }
+
+            $result[$key] = $value;
+        }
+
+        return $result;
+    }
+
     private function log($data)
     {
         if (Option::get('oplati.paysystem', 'set_logging') == "Y") {
+            $logDir = __DIR__.'/logs';
+            if (!is_dir($logDir) && !mkdir($logDir, 0750, true) && !is_dir($logDir)) {
+                return false;
+            }
+
+            $payload = $this->sanitizeLogData($data);
+
             return file_put_contents(
-                __DIR__.'/oplati-'.date('d-m-Y-H').'-log.json',
-                json_encode($data, JSON_PRETTY_PRINT, JSON_UNESCAPED_UNICODE)."\n-------------\n\n",
+                $logDir.'/oplati-'.date('d-m-Y-H').'-log.json',
+                json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)."\n-------------\n\n",
                 FILE_APPEND,
             );
         } else {
