@@ -1,6 +1,4 @@
 .dnk-payment-logos {
-  --dnk-payment-logo-height: 24px;
-  --dnk-payment-logo-gap: 16px;
   background: transparent;
   padding: 0;
   margin: 0;
@@ -12,7 +10,7 @@
   flex-flow: row wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--dnk-payment-logo-gap);
+  gap: 8px 10px;
   overflow: visible;
 }
 
@@ -25,51 +23,49 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  height: var(--dnk-payment-logo-height);
+  height: auto;
   line-height: 0;
 }
 
 .dnk-payment-logos__img {
   display: block;
   flex: 0 0 auto;
-  height: var(--dnk-payment-logo-height);
+  height: 18px;
   width: auto;
-  max-width: 5.5rem;
+  max-width: none;
   object-fit: contain;
   object-position: center;
 }
 
 .dnk-payment-logos__img--badge {
-  height: var(--dnk-payment-logo-height);
+  height: 20px;
 }
 
 .dnk-payment-logos__strip {
   display: block;
   max-width: 100%;
-  max-height: var(--dnk-payment-logo-height);
+  max-height: 24px;
   width: auto;
   height: auto;
   object-fit: contain;
 }
 
 @media (max-width: 767px) {
-  .dnk-payment-logos {
-    --dnk-payment-logo-height: 20px;
-    --dnk-payment-logo-gap: 12px;
-  }
-
   .dnk-payment-logos__inner {
     justify-content: flex-start;
-  }
-
-  .dnk-payment-logos__img {
-    max-width: 4.75rem;
   }
 }
 
 @media (max-width: 575px) {
-  .dnk-payment-logos {
-    --dnk-payment-logo-height: 18px;
-    --dnk-payment-logo-gap: 10px;
+  .dnk-payment-logos__inner {
+    gap: 8px;
+  }
+
+  .dnk-payment-logos__img {
+    height: 16px;
+  }
+
+  .dnk-payment-logos__img--badge {
+    height: 18px;
   }
 }
