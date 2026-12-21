@@ -1,4 +1,7 @@
 .dnk-payment-logos {
+  --dnk-payment-logo-height: 24px;
+  --dnk-payment-logo-gap: 16px;
+  --dnk-payment-logo-sbp-height: 32px;
   background: transparent;
   padding: 0;
   margin: 0;
@@ -10,7 +13,7 @@
   flex-flow: row wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px 10px;
+  gap: var(--dnk-payment-logo-gap);
   overflow: visible;
 }
 
@@ -23,6 +26,7 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
+  min-height: var(--dnk-payment-logo-height);
   height: auto;
   line-height: 0;
 }
@@ -30,50 +34,50 @@
 .dnk-payment-logos__img {
   display: block;
   flex: 0 0 auto;
-  height: 18px;
+  height: var(--dnk-payment-logo-height);
   width: auto;
-  max-width: none;
+  max-width: 5.5rem;
   object-fit: contain;
   object-position: center;
 }
 
 .dnk-payment-logos__img--badge {
-  height: 20px;
+  height: var(--dnk-payment-logo-height);
 }
 
 .dnk-payment-logos__img--sbp {
-  height: 28px;
+  height: var(--dnk-payment-logo-sbp-height);
 }
 
 .dnk-payment-logos__strip {
   display: block;
   max-width: 100%;
-  max-height: 24px;
+  max-height: var(--dnk-payment-logo-height);
   width: auto;
   height: auto;
   object-fit: contain;
 }
 
 @media (max-width: 767px) {
+  .dnk-payment-logos {
+    --dnk-payment-logo-height: 20px;
+    --dnk-payment-logo-gap: 12px;
+    --dnk-payment-logo-sbp-height: 28px;
+  }
+
   .dnk-payment-logos__inner {
     justify-content: flex-start;
+  }
+
+  .dnk-payment-logos__img {
+    max-width: 4.75rem;
   }
 }
 
 @media (max-width: 575px) {
-  .dnk-payment-logos__inner {
-    gap: 8px;
-  }
-
-  .dnk-payment-logos__img {
-    height: 16px;
-  }
-
-  .dnk-payment-logos__img--badge {
-    height: 18px;
-  }
-
-  .dnk-payment-logos__img--sbp {
-    height: 24px;
+  .dnk-payment-logos {
+    --dnk-payment-logo-height: 18px;
+    --dnk-payment-logo-gap: 10px;
+    --dnk-payment-logo-sbp-height: 26px;
   }
 }

@@ -121,6 +121,8 @@
 .footer__pays .dnk-payment-logos {
 	width: 100%;
 	min-width: 0;
+	/* Space above .footer__bottom-part-inner.footer__divider--top (flexbox pb is zeroed) */
+	padding-bottom: 16px;
 }
 
 .footer__pays .dnk-payment-logos__inner {
