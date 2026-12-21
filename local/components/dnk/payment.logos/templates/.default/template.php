@@ -39,13 +39,15 @@ if ($stripSrc === null && $logos === []) {
     <?php elseif ($logos !== []): ?>
         <div class="dnk-payment-logos__inner dnk-payment-logos__inner--row">
             <?php foreach ($logos as $item): ?>
-                <img
-                    class="<?= htmlspecialcharsbx($item['class']) ?>"
-                    src="<?= htmlspecialcharsbx($item['src']) ?>"
-                    alt="<?= htmlspecialcharsbx($item['alt']) ?>"
-                    loading="lazy"
-                    decoding="async"
-                >
+                <span class="dnk-payment-logos__item">
+                    <img
+                        class="<?= htmlspecialcharsbx($item['class']) ?>"
+                        src="<?= htmlspecialcharsbx($item['src']) ?>"
+                        alt="<?= htmlspecialcharsbx($item['alt']) ?>"
+                        loading="lazy"
+                        decoding="async"
+                    >
+                </span>
             <?php endforeach; ?>
         </div>
     <?php endif; ?>

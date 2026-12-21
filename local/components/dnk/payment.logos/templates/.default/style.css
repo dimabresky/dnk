@@ -1,65 +1,75 @@
 .dnk-payment-logos {
-  background: #f8f9fb;
-  padding: 14px 12px;
+  --dnk-payment-logo-height: 24px;
+  --dnk-payment-logo-gap: 16px;
+  background: transparent;
+  padding: 0;
   margin: 0;
+  width: 100%;
 }
 
 .dnk-payment-logos__inner {
   display: flex;
-  flex-direction: row;
-  flex-wrap: nowrap;
+  flex-flow: row wrap;
   align-items: center;
-  justify-content: center;
-  gap: 8px 10px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.dnk-payment-logos__inner--row {
-  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: var(--dnk-payment-logo-gap);
+  overflow: visible;
 }
 
 .dnk-payment-logos__inner--strip {
+  justify-content: flex-end;
+}
+
+.dnk-payment-logos__item {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
   justify-content: center;
-  flex-wrap: nowrap;
-  overflow-x: auto;
+  height: var(--dnk-payment-logo-height);
+  line-height: 0;
 }
 
 .dnk-payment-logos__img {
   display: block;
   flex: 0 0 auto;
-  height: 18px;
+  height: var(--dnk-payment-logo-height);
   width: auto;
-  max-width: none;
+  max-width: 5.5rem;
   object-fit: contain;
+  object-position: center;
 }
 
 .dnk-payment-logos__img--badge {
-  height: 20px;
+  height: var(--dnk-payment-logo-height);
 }
 
 .dnk-payment-logos__strip {
   display: block;
   max-width: 100%;
-  max-height: 24px;
+  max-height: var(--dnk-payment-logo-height);
   width: auto;
   height: auto;
+  object-fit: contain;
+}
+
+@media (max-width: 767px) {
+  .dnk-payment-logos {
+    --dnk-payment-logo-height: 20px;
+    --dnk-payment-logo-gap: 12px;
+  }
+
+  .dnk-payment-logos__inner {
+    justify-content: flex-start;
+  }
+
+  .dnk-payment-logos__img {
+    max-width: 4.75rem;
+  }
 }
 
 @media (max-width: 575px) {
   .dnk-payment-logos {
-    padding: 12px 10px;
-  }
-
-  .dnk-payment-logos__inner {
-    gap: 8px;
-  }
-
-  .dnk-payment-logos__img {
-    height: 16px;
-  }
-
-  .dnk-payment-logos__img--badge {
-    height: 18px;
+    --dnk-payment-logo-height: 18px;
+    --dnk-payment-logo-gap: 10px;
   }
 }

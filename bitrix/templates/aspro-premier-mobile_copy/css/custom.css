@@ -157,6 +157,22 @@
 	max-width: 5rem;
 }
 
+/* Footer payment logos: single aligned row inside Aspro pays block */
+.footer__pays .line-block {
+	align-items: center;
+	width: 100%;
+}
+
+.footer__pays .dnk-payment-logos {
+	width: 100%;
+	min-width: 0;
+}
+
+.footer__pays .dnk-payment-logos__inner {
+	justify-content: flex-start;
+	max-width: 100%;
+}
+
 /* Product image grey background override */
 /*
 .grey-bg-goods-y .toggle-white-grey-bg {
