@@ -6,6 +6,8 @@ namespace Dnk\PhpInterface;
 
 use Bitrix\Main\Event;
 use Bitrix\Main\EventManager;
+use Bitrix\Sale\BasketBase;
+use Bitrix\Sale\BasketItemBase;
 use Bitrix\Sale\Order;
 
 /**
@@ -187,11 +189,42 @@ final class BasketBonusEvents
     public static function onSaleOrderBeforeSavedLate($event): void
     {
         $order = self::extractOrderFromEvent($event);
-        if ($order === null || !$order->isNew()) {
+        if ($order === null) {
+            return;
+        }
+
+        // aspro:bonus.calculate → BasketBase::getOrderableItems() rebinds each BasketItem
+        // onto a detached clone; Order::save() then reads FUSER_ID from that clone.
+        // Restore the original basket collection on every save path (runs after aspro.bonus).
+        self::restoreBasketItemCollections($order);
+
+        if (!$order->isNew()) {
             return;
         }
 
         BasketBonusService::restoreOrderBonusPropertyAfterAspro($order);
+    }
+
+    /**
+     * Reattach basket items that aspro:bonus.calculate detached via getOrderableItems().
+     */
+    private static function restoreBasketItemCollections(Order $order): void
+    {
+        $basket = $order->getBasket();
+        if (!$basket instanceof BasketBase) {
+            return;
+        }
+
+        /** @var BasketItemBase $item */
+        foreach ($basket as $item) {
+            if (!$item instanceof BasketItemBase) {
+                continue;
+            }
+
+            if ($item->getCollection() !== $basket) {
+                $item->setCollection($basket);
+            }
+        }
     }
 
   /** @param mixed $event */
