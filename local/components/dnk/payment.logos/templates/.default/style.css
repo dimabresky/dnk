@@ -41,6 +41,10 @@
   height: 20px;
 }
 
+.dnk-payment-logos__img--sbp {
+  height: 28px;
+}
+
 .dnk-payment-logos__strip {
   display: block;
   max-width: 100%;
@@ -67,5 +71,9 @@
 
   .dnk-payment-logos__img--badge {
     height: 18px;
+  }
+
+  .dnk-payment-logos__img--sbp {
+    height: 24px;
   }
 }

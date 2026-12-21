@@ -12,7 +12,8 @@ $badges = $arResult['BADGES'] ?? [];
 $logos = [];
 
 foreach ($items as $item) {
-    $item['class'] = 'dnk-payment-logos__img';
+    $modifier = trim((string) ($item['class'] ?? ''));
+    $item['class'] = 'dnk-payment-logos__img' . ($modifier !== '' ? ' ' . $modifier : '');
     $logos[] = $item;
 }
 
