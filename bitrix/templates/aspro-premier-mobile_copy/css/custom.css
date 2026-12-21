@@ -166,6 +166,8 @@
 .footer__pays .dnk-payment-logos {
 	width: 100%;
 	min-width: 0;
+	/* Space above footer bottom divider; slightly tighter than desktop */
+	padding-bottom: 12px;
 }
 
 .footer__pays .dnk-payment-logos__inner {
