@@ -36,7 +36,7 @@ class DnkPaymentLogosComponent extends CBitrixComponent
             ['file' => 'belkart.png', 'alt' => 'Белкарт'],
             ['file' => 'bepaid.png', 'alt' => 'bePaid'],
             ['file' => 'oplati.png', 'alt' => 'Оплати'],
-            ['file' => 'sbp.png', 'alt' => 'СБП'],
+            ['file' => 'sbp.png', 'alt' => 'СБП', 'class' => 'dnk-payment-logos__img--sbp'],
         ];
 
         $badgeDefs = [
@@ -48,10 +48,14 @@ class DnkPaymentLogosComponent extends CBitrixComponent
         foreach ($mainDefs as $row) {
             $pathFs = $baseFs . $row['file'];
             if (is_file($pathFs)) {
-                $this->arResult['ITEMS'][] = [
+                $item = [
                     'src' => $baseUrl . $row['file'],
                     'alt' => $row['alt'],
                 ];
+                if (!empty($row['class'])) {
+                    $item['class'] = (string) $row['class'];
+                }
+                $this->arResult['ITEMS'][] = $item;
             }
         }
 
