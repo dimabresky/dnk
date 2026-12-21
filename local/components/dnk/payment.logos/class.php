@@ -35,6 +35,8 @@ class DnkPaymentLogosComponent extends CBitrixComponent
             ['file' => 'mastercard.png', 'alt' => 'Mastercard'],
             ['file' => 'belkart.png', 'alt' => 'Белкарт'],
             ['file' => 'bepaid.png', 'alt' => 'bePaid'],
+            ['file' => 'oplati.png', 'alt' => 'Оплати'],
+            ['file' => 'sbp.png', 'alt' => 'СБП'],
         ];
 
         $badgeDefs = [
