@@ -5,6 +5,7 @@
  * Запуск из корня сайта: php local/tools/run_rocketdata_feed.php [output.yml] [descriptionMaxLength]
  *
  * По умолчанию пишет bitrix/catalog_export/rocketdata.yml с лимитом описания 300.
+ * На данный момент экспортёр включает только товары «Хиты» (HIT / XML_ID=HIT).
  */
 
 declare(strict_types=1);
