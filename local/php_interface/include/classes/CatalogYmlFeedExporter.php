@@ -167,6 +167,18 @@ abstract class CatalogYmlFeedExporter
     }
 
     /**
+     * Дополнительные условия фильтра GetList для элементов инфоблока.
+     * Пустой массив — без доп. ограничений. Подклассы могут сузить выборку
+     * (например, только товары с определённым свойством).
+     *
+     * @return array<string, mixed>
+     */
+    protected function extraElementFilter(int $iblockId): array
+    {
+        return [];
+    }
+
+    /**
      * @param resource $fp
      */
     protected function writeFeedHeader($fp, string $siteUrl, string $shopName): void
@@ -293,13 +305,18 @@ abstract class CatalogYmlFeedExporter
             $this->extraElementSelectFields()
         )));
 
-        $res = CIBlockElement::GetList(
-            ['ID' => 'ASC'],
+        $filter = array_merge(
             [
                 'IBLOCK_ID' => $iblockId,
                 'ACTIVE' => 'Y',
                 'ACTIVE_DATE' => 'Y',
             ],
+            $this->extraElementFilter($iblockId)
+        );
+
+        $res = CIBlockElement::GetList(
+            ['ID' => 'ASC'],
+            $filter,
             false,
             false,
             $select
