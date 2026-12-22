@@ -9,12 +9,27 @@ use CFile;
 /**
  * YML-фид для одновременной загрузки каталога в Яндекс Товары / Google / 2ГИС (RocketData).
  *
+ * На данный момент в фид попадают только товары со стикером «Хит»
+ * (свойство HIT, XML_ID = HIT) — тот же набор, что на /landings/khity/.
+ * Чтобы снова выгружать весь каталог, поставьте FILTER_HITS_ONLY = false.
+ *
  * @see https://yandex.ru/support/merchants/ru/connect/form-feed
  * @see https://yandex.ru/support/merchants/ru/offers
  * @see https://go.rocketdata.io/static/prices/products_sample_yml_ru.xml
  */
 final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
 {
+    /**
+     * Временно ограничиваем выгрузку товарами «Хиты». Выключите флаг, чтобы
+     * вернуть полный каталог без правок фильтра.
+     */
+    private const FILTER_HITS_ONLY = true;
+
+    private const HIT_PROPERTY_CODE = 'HIT';
+
+    /** XML_ID варианта списка HIT для «Хит» (landing /landings/khity/). */
+    private const HIT_ENUM_XML_ID = 'HIT';
+
     private const DEFAULT_CURRENCY = 'BYN';
 
     private const DEFAULT_DESCRIPTION_MAX_LENGTH = 300;
@@ -107,6 +122,32 @@ final class RocketDataYmlFeedExporter extends CatalogYmlFeedExporter
     protected function getMaxOffersBytes(): ?int
     {
         return self::MAX_FEED_BYTES - self::OFFERS_BUDGET_RESERVE_BYTES;
+    }
+
+    /**
+     * Только товары с HIT = «Хит» (как CondIBProp Equal enum XML_ID HIT).
+     * Если свойство/вариант списка не найдены — пустая выгрузка по инфоблоку
+     * (не весь каталог).
+     *
+     * @return array<string, mixed>
+     */
+    protected function extraElementFilter(int $iblockId): array
+    {
+        if (!self::FILTER_HITS_ONLY) {
+            return [];
+        }
+
+        $enumId = Utils::getIblockListPropertyEnumIdByXmlId(
+            $iblockId,
+            self::HIT_PROPERTY_CODE,
+            self::HIT_ENUM_XML_ID
+        );
+        if ($enumId === null || $enumId <= 0) {
+            // Fail closed: без известного enum не экспортируем инфоблок целиком.
+            return ['ID' => 0];
+        }
+
+        return ['PROPERTY_' . self::HIT_PROPERTY_CODE => $enumId];
     }
 
     /**
