@@ -44,7 +44,7 @@ if ($phoneNumber === '' || $smsCode === '') {
 }
 
 $phoneAuthRow = UserPhoneAuthTable::getList([
-    'select' => ['USER_ID', 'CONFIRMED'],
+    'select' => ['USER_ID'],
     'filter' => ['=PHONE_NUMBER' => $phoneNumber],
     'limit' => 1,
 ])->fetch();
@@ -57,7 +57,6 @@ if (!is_array($phoneAuthRow) || (int) ($phoneAuthRow['USER_ID'] ?? 0) <= 0) {
 }
 
 $userIdFromPhone = (int) $phoneAuthRow['USER_ID'];
-$phoneConfirmed = (string) ($phoneAuthRow['CONFIRMED'] ?? 'N') === 'Y';
 
 $userRow = UserTable::getRow([
     'select' => ['ID', 'ACTIVE', 'LAST_LOGIN'],
@@ -84,13 +83,15 @@ $activated = false;
 $isActive = (string) ($userRow['ACTIVE'] ?? 'N') === 'Y';
 
 if (!$isActive) {
-    // Pending phone registration: inactive, never logged in, phone not confirmed yet.
-    // Admin-blocked accounts typically have LAST_LOGIN and/or already confirmed phone.
+    // Pending phone registration: inactive and never logged in.
+    // Admin-blocked accounts typically have LAST_LOGIN set — refuse those.
+    // Do not require CONFIRMED=N: /ajax/check-phonecode.php may already have
+    // confirmed the phone via VerifyPhoneCode before this endpoint runs
+    // (including stuck users with ACTIVE=N, CONFIRMED=Y, LAST_LOGIN IS NULL).
     $lastLogin = $userRow['LAST_LOGIN'] ?? null;
     $hasLastLogin = $lastLogin !== null && (string) $lastLogin !== '' && (string) $lastLogin !== '0000-00-00 00:00:00';
-    $awaitingPhoneConfirmation = !$phoneConfirmed && !$hasLastLogin;
 
-    if (!$awaitingPhoneConfirmation) {
+    if ($hasLastLogin) {
         $response['error'] = $neutralError;
         echo json_encode($response);
         require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_after.php';
