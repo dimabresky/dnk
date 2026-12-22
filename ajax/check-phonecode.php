@@ -1,58 +1,54 @@
-<?php
-
-/**
- * Aspro phone SMS-code check endpoint (AUTH login + registration confirm).
- *
- * AUTH=Y (login): verify SMS for an existing phone-auth user.
- * Otherwise (registration confirm): verify SMS only.
- *
- * Important: CUser::VerifyPhoneCode() may set CONFIRMED=Y as a side effect.
- * Never gate success on a pre-verify CONFIRMED snapshot — that rejects the
- * first valid code for newly registered inactive users.
- */
-
-require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/prolog_before.php';
-
+<?
 use Bitrix\Main\UserPhoneAuthTable;
-use Bitrix\Main\UserTable;
 
-$phoneNumber = (string) ($_REQUEST['USER_PHONE_NUMBER'] ?? '');
-$smsCode = (string) ($_REQUEST['SMS_CODE'] ?? '');
-$isAuth = (string) ($_REQUEST['AUTH'] ?? '') === 'Y';
+include_once('const.php');
+require($_SERVER['DOCUMENT_ROOT'].'/bitrix/modules/main/include/prolog_before.php');
+global $DB;
 
-if ($phoneNumber === '') {
-    require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_after.php';
-    return;
+$phoneNumber = UserPhoneAuthTable::normalizePhoneNumber($_POST['USER_PHONE_NUMBER'] ?? '');
+$smsCode = $_POST['SMS_CODE'] ?? '';
+$userId = trim((string) ($_POST['USER_ID'] ?? ''));
+$userLogin = trim($_POST['USER_LOGIN'] ?? '');
+$bAuth = isset($_POST['AUTH']) && $_POST['AUTH'] === 'Y';
+
+if (
+	strlen($phoneNumber) &&
+	strlen($smsCode) &&
+	(
+		$bAuth ||
+		$userId > 0 ||
+		strlen($userLogin)
+	)
+) {
+	$row = UserPhoneAuthTable::getList(['filter' => ['=PHONE_NUMBER' => $phoneNumber]])->fetch();
+	if (
+		$row &&
+		$row['OTP_SECRET'] <> ''
+	) {
+		if ($row['ATTEMPTS'] < 3) {
+			if ($userIdVerified = \CUser::VerifyPhoneCode($phoneNumber, $smsCode)) {
+				if ($bAuth) {
+					// Do not gate on a stale $row['CONFIRMED'] snapshot:
+					// VerifyPhoneCode may have just set CONFIRMED=Y for newly
+					// registered inactive users (ACTIVE=N, CONFIRMED was N).
+					echo 'true';
+					exit;
+				} elseif ($userId > 0) {
+					if ($userId == $userIdVerified) {
+						echo 'true';
+						exit;
+					}
+				} elseif (strlen($userLogin)) {
+					if ($arUser = \CUser::getById($userIdVerified)->Fetch()) {
+						if ($arUser['LOGIN'] == $userLogin) {
+							echo 'true';
+							exit;
+						}
+					}
+				}
+			}
+		}
+	}
 }
 
-if ($isAuth) {
-    $phoneAuthRow = UserPhoneAuthTable::getList([
-        'filter' => [
-            '=PHONE_NUMBER' => UserPhoneAuthTable::normalizePhoneNumber($phoneNumber),
-        ],
-        'limit' => 1,
-    ])->fetch();
-
-    $userRow = false;
-    if (is_array($phoneAuthRow) && (int) ($phoneAuthRow['USER_ID'] ?? 0) > 0) {
-        $userRow = UserTable::getList([
-            'select' => ['ID', 'ACTIVE'],
-            'filter' => ['=ID' => (int) $phoneAuthRow['USER_ID']],
-            'limit' => 1,
-        ])->fetch();
-    }
-
-    if (is_array($userRow)) {
-        $userId = \CUser::VerifyPhoneCode($phoneNumber, $smsCode);
-        // Success is VerifyPhoneCode only — do not require a stale CONFIRMED=Y
-        // snapshot taken before verification (Bug: first valid code returned false).
-        echo $userId ? 'true' : 'false';
-    } else {
-        echo 'false';
-    }
-} else {
-    $userId = \CUser::VerifyPhoneCode($phoneNumber, $smsCode);
-    echo $userId ? 'true' : 'false';
-}
-
-require $_SERVER['DOCUMENT_ROOT'] . '/bitrix/modules/main/include/epilog_after.php';
+echo 'false';

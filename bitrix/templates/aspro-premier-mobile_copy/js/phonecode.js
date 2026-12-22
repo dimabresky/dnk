@@ -33,7 +33,7 @@ $.fn.phonecode = function(params, callback){
 
 		function checkSmsCode(el){
 			var $el = $(el);
-			var val = String($el.val() || '');
+			var val = String($el.val() || '').trim();
 			var $form = $el.closest('form');
 
 			if(val.length !== smsCodeLength){
