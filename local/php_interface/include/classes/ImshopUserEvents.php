@@ -9,7 +9,7 @@ use Bitrix\Main\EventResult;
 use Bitrix\Main\Grid\Declension;
 
 /**
- * Дополняет профиль IMSHOP номером карты, уровнем и согласием на обработку данных.
+ * IMSHOP user/profile hooks formerly inlined in bx.imshop.integration.
  */
 final class ImshopUserEvents
 {
@@ -32,10 +32,12 @@ final class ImshopUserEvents
             $user['cardNumber'] = $phone;
         }
 
-        $keptProgram = $user['loyaltyProgram'] ?? null;
-        unset($user['loyaltyProgram']);
+        $user['bonuses'] = self::number(Utils::getAsproBonusBalance($userId));
         $user['units'] = (new Declension('бонус', 'бонуса', 'бонусов'))
-            ->get((int) ($user['bonuses'] ?? 0));
+            ->get((int) $user['bonuses']);
+
+        $keptProgram = self::asproLoyaltyProgram($userId);
+        unset($user['loyaltyProgram']);
 
         $loyalty = Utils::getUserUfLoyaltyDisplayData($userId);
         if (is_array($loyalty)) {
@@ -59,7 +61,7 @@ final class ImshopUserEvents
                 $program['benefits'] = $benefits;
             }
             $user['loyaltyProgram'] = $program;
-        } elseif (is_array($keptProgram)) {
+        } elseif ($keptProgram !== []) {
             $user['loyaltyProgram'] = $keptProgram;
         }
 
@@ -83,6 +85,79 @@ final class ImshopUserEvents
         ]);
     }
 
+    public static function onTechnicalEmailCheck(Event $event): EventResult
+    {
+        $email = (string) $event->getParameter('EMAIL');
+
+        return new EventResult(EventResult::SUCCESS, [
+            'TECHNICAL' => Utils::isTechnicalBuyerEmail($email),
+        ]);
+    }
+
+    public static function onUserRegistered(Event $event): void
+    {
+        $userId = (int) $event->getParameter('USER_ID');
+        if ($userId <= 0) {
+            return;
+        }
+
+        UserAddEvents::onAfterUserRegister([
+            'USER_ID' => $userId,
+            'ID' => $userId,
+        ]);
+    }
+
+    public static function onOrderBuyerCreated(Event $event): void
+    {
+        $userId = (int) $event->getParameter('USER_ID');
+        if ($userId <= 0) {
+            return;
+        }
+
+        UserAddEvents::onAfterUserRegister([
+            'USER_ID' => $userId,
+            'ID' => $userId,
+        ]);
+    }
+
+    public static function onUserAuthorized(Event $event): void
+    {
+        $userId = (int) $event->getParameter('USER_ID');
+        if ($userId <= 0) {
+            return;
+        }
+
+        UserAddEvents::onAfterUserAuthorize([
+            'ID' => $userId,
+        ]);
+    }
+
+    /**
+     * Former module appendLoyalty fallback when UF loyalty is empty.
+     *
+     * @return array<string, mixed>
+     */
+    private static function asproLoyaltyProgram(int $userId): array
+    {
+        $level = Utils::getUserBonusClientLevelDisplayData($userId);
+        $loyalty = [];
+        $title = trim((string) ($level['name'] ?? ''));
+        if ($title !== '') {
+            $loyalty['currentLevelTitle'] = $title;
+        }
+        if (
+            ($level['show_next_level'] ?? false) === true
+            && isset($level['next_level_cost'])
+            && is_numeric($level['next_level_cost'])
+        ) {
+            $loyalty['nextLevelDescription'] = 'Совершите покупку на '
+                . self::number((float) $level['next_level_cost'])
+                . ' рублей до следующего уровня';
+        }
+
+        return $loyalty;
+    }
+
     /**
      * Процент уже пройденного порога. Целое, если десятых нет.
      */
@@ -100,5 +175,15 @@ final class ImshopUserEvents
         }
 
         return (float) $text;
+    }
+
+    private static function number(float $value): int|float
+    {
+        $rounded = round($value, 2);
+        if (abs($rounded - round($rounded)) < 0.001) {
+            return (int) round($rounded);
+        }
+
+        return $rounded;
     }
 }

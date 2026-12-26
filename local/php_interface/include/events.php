@@ -297,6 +297,36 @@ EventManager::getInstance()->addEventHandler(
 
 EventManager::getInstance()->addEventHandler(
     'bx.imshop.integration',
+    'onTechnicalEmailCheck',
+    [ImshopUserEvents::class, 'onTechnicalEmailCheck']
+);
+
+EventManager::getInstance()->addEventHandler(
+    'bx.imshop.integration',
+    'onUserRegistered',
+    [ImshopUserEvents::class, 'onUserRegistered']
+);
+
+EventManager::getInstance()->addEventHandler(
+    'bx.imshop.integration',
+    'onOrderBuyerCreated',
+    [ImshopUserEvents::class, 'onOrderBuyerCreated']
+);
+
+EventManager::getInstance()->addEventHandler(
+    'bx.imshop.integration',
+    'onUserAuthorized',
+    [ImshopUserEvents::class, 'onUserAuthorized']
+);
+
+EventManager::getInstance()->addEventHandler(
+    'bx.imshop.integration',
+    'onOtpAvailabilityCheck',
+    [ImshopOtpEvents::class, 'onOtpAvailabilityCheck']
+);
+
+EventManager::getInstance()->addEventHandler(
+    'bx.imshop.integration',
     'onOtpRegistrationDataBuild',
     [ImshopOtpEvents::class, 'onOtpRegistrationDataBuild']
 );
