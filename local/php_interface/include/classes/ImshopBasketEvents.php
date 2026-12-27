@@ -11,12 +11,41 @@ use Bitrix\Sale\Order;
 use Bitrix\Sale\PriceMaths;
 
 /**
- * Подарок, который расчёт уже оценил в 0.01, остаётся обычной позицией корзины.
- * Повторная нулевая строка того же подарка из ответа убирается.
+ * IMSHOP basket recalculation hooks.
+ *
+ * - GIFTS: a gift priced at 0.01 stays a regular basket line; a duplicate zero gift row is dropped.
+ * - BONUS_QUOTE: spend limit via BasketBonusService::quote (basket endpoint only).
+ *
+ * Order create also fires onBasketCalculated. quote() assigns temporary basket ids and
+ * must not run on a persist-bound order (XML_ID / uuid already set).
  */
 final class ImshopBasketEvents
 {
     public static function onBasketCalculated(Event $event): ?EventResult
+    {
+        $parameters = [];
+
+        $giftsResult = self::adjustGifts($event);
+        if (is_array($giftsResult)) {
+            $parameters['GIFTS'] = $giftsResult;
+        }
+
+        $bonusQuote = self::bonusQuote($event);
+        if (is_array($bonusQuote)) {
+            $parameters['BONUS_QUOTE'] = $bonusQuote;
+        }
+
+        if ($parameters === []) {
+            return null;
+        }
+
+        return new EventResult(EventResult::SUCCESS, $parameters);
+    }
+
+    /**
+     * @return array{groups: mixed, lines: mixed}|null
+     */
+    private static function adjustGifts(Event $event): ?array
     {
         $order = $event->getParameter('ORDER');
         $gifts = $event->getParameter('GIFTS');
@@ -85,6 +114,40 @@ final class ImshopBasketEvents
 
         $gifts['lines'] = [];
 
-        return new EventResult(EventResult::SUCCESS, ['GIFTS' => $gifts]);
+        return $gifts;
+    }
+
+    /**
+     * @return array{canSpend: float, lines: array<int, float>}|null
+     */
+    private static function bonusQuote(Event $event): ?array
+    {
+        $order = $event->getParameter('ORDER');
+        if (!$order instanceof Order) {
+            return null;
+        }
+
+        // Order create sets XML_ID (uuid) before onBasketCalculated; quote() must not run there.
+        if (trim((string) $order->getField('XML_ID')) !== '') {
+            return null;
+        }
+
+        $payload = $event->getParameter('PAYLOAD');
+        if (!is_array($payload)) {
+            $payload = [];
+        }
+        if (trim((string) ($payload['uuid'] ?? '')) !== '') {
+            return null;
+        }
+
+        $raw = $payload['authorizedBonuses'] ?? 0;
+        $requested = is_numeric($raw) ? (float) $raw : 0.0;
+        if ($requested < 0) {
+            $requested = 0.0;
+        }
+
+        $quote = BasketBonusService::quote($order, $requested);
+
+        return is_array($quote) ? $quote : null;
     }
 }
