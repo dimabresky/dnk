@@ -101,10 +101,11 @@ final class ImshopUserEvents
             return;
         }
 
-        UserAddEvents::onAfterUserRegister([
+        $fields = [
             'USER_ID' => $userId,
             'ID' => $userId,
-        ]);
+        ];
+        UserAddEvents::onAfterUserRegister($fields);
     }
 
     public static function onOrderBuyerCreated(Event $event): void
@@ -114,10 +115,11 @@ final class ImshopUserEvents
             return;
         }
 
-        UserAddEvents::onAfterUserRegister([
+        $fields = [
             'USER_ID' => $userId,
             'ID' => $userId,
-        ]);
+        ];
+        UserAddEvents::onAfterUserRegister($fields);
     }
 
     public static function onUserAuthorized(Event $event): void
@@ -127,9 +129,8 @@ final class ImshopUserEvents
             return;
         }
 
-        UserAddEvents::onAfterUserAuthorize([
-            'ID' => $userId,
-        ]);
+        $user = ['ID' => $userId];
+        UserAddEvents::onAfterUserAuthorize($user);
     }
 
     /**
