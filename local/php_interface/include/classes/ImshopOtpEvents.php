@@ -6,12 +6,29 @@ namespace Dnk\PhpInterface;
 
 use Bitrix\Main\Event;
 use Bitrix\Main\EventResult;
+use Bitrix\Main\Loader;
 
 /**
- * Добавляет согласия SMS и Email в ответ регистрации IMSHOP.
+ * IMSHOP OTP hooks: registration data fields and Aspro phone-auth availability.
  */
 final class ImshopOtpEvents
 {
+    public static function onOtpAvailabilityCheck(Event $event): ?EventResult
+    {
+        if (!Loader::includeModule('aspro.premier') || !class_exists(\Aspro\Premier\PhoneAuth::class)) {
+            return null;
+        }
+
+        $options = \Aspro\Premier\PhoneAuth::getOptions();
+        if (!is_array($options) || !array_key_exists(3, $options) || $options[3]) {
+            return null;
+        }
+
+        return new EventResult(EventResult::SUCCESS, [
+            'ERROR' => 'Авторизация по телефону недоступна',
+        ]);
+    }
+
     public static function onOtpRegistrationDataBuild(Event $event): ?EventResult
     {
         $response = $event->getParameter('RESPONSE');
