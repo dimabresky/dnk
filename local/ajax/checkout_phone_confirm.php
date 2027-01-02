@@ -170,7 +170,8 @@ if ($action === 'confirm') {
     $registration = $pending['scenario'] === PhoneSmsAuth::SCENARIO_REGISTER;
     CheckoutPhoneConfirmEvents::persistShownConsents($userId, $registration);
     if ($registration && $userId > 0) {
-        UserAddEvents::onAfterUserRegister(['USER_ID' => $userId, 'ID' => $userId]);
+        $registerFields = ['USER_ID' => $userId, 'ID' => $userId];
+        UserAddEvents::onAfterUserRegister($registerFields);
     }
 
     CheckoutPhoneConfirmEvents::rememberConfirmed($normalized);
